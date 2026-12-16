@@ -16,14 +16,19 @@ export function h(tag, props = {}, ...children) {
 }
 
 let toastTimer = null;
-export function toast(message) {
+// action: {label, onClick} agrega un botón (por ejemplo «Quitar fecha»); el aviso dura más.
+export function toast(message, { action = null } = {}) {
   let el = document.getElementById('toast');
   if (!el) {
     el = h('div', { id: 'toast', role: 'status', 'aria-live': 'polite' });
     document.body.append(el);
   }
-  el.textContent = message;
+  const hide = () => el.classList.remove('show');
+  el.replaceChildren(h('span', { text: message }));
+  if (action) {
+    el.append(h('button', { type: 'button', onclick: () => { hide(); action.onClick(); } }, action.label));
+  }
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+  toastTimer = setTimeout(hide, action ? 7000 : 3200);
 }

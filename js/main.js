@@ -1,19 +1,24 @@
 // Arranque de Andy: pinta lo último conocido al instante, conecta guardado y Claude sin bloquear, y mantiene el tablero.
 import { DEFAULT_SCHEDULE, momentOfDay, todayLocal, addDays } from './core/time.js';
-import { complete, archive, snooze, isActive } from './core/items.js';
+import { complete, archive, snooze, isActive, newCapture } from './core/items.js';
+import { enqueue, drainQueue, QUEUE_KEY } from './core/queue.js';
 import { snoozeTargets } from './core/recurrence.js';
 import { andyMood } from './core/mood.js';
 import { collectBoardInputs, fallbackBoard, validateAiBoard, shouldRebuild } from './core/board.js';
 import { recordCall, usageLevel, DEFAULT_LIMIT } from './core/usage.js';
 import { createStore } from './platform/store.js';
 import { createAi } from './platform/ai.js';
-import { renderAndy } from './ui/andy.js';
-import { renderBoard } from './ui/board.js';
+import { renderAndy, wagAndy } from './ui/andy.js';
+import { mountCapture } from './ui/capture.js';
+import { createVoice } from './platform/voice.js';
+import { uploadPhoto, loadImage } from './platform/photos.js';
+import { renderBoard, dueLabel } from './ui/board.js';
 import { openSheet } from './ui/sheet.js';
 import { toast } from './ui/dom.js';
 import { demoData } from './demo.js';
 
 const LOAD_TIMEOUT_MS = 10000;
+const DRAIN_DELAY_MS = 20000;
 const MAX_PINNED = 2;
 const CACHE_KEY = 'andy.cache.v1';
 const DATE_FMT = new Intl.DateTimeFormat('es-CL', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -33,6 +38,11 @@ const app = {
   fresh: false, // ya llegó una lectura que no es de caché
   lastEventAt: null,
   building: false,
+  voice: createVoice(null),
+  assets: null,
+  queue: [],
+  draining: false,
+  drainTimer: null,
 };
 
 const schedule = () => ({ ...DEFAULT_SCHEDULE, ...(app.profile.schedule ?? {}) });
@@ -202,6 +212,111 @@ const handlers = {
   },
 };
 
+// ---------- captura y clasificación ----------
+
+function loadQueue() {
+  try {
+    const q = JSON.parse(localStorage.getItem(QUEUE_KEY) ?? '[]');
+    app.queue = Array.isArray(q) ? q : [];
+  } catch { app.queue = []; }
+}
+
+function persistQueue() {
+  try { localStorage.setItem(QUEUE_KEY, JSON.stringify(app.queue)); } catch { /* sin almacenamiento local */ }
+}
+
+function upsertLocal(list) {
+  const ids = new Set(list.map((i) => i.id));
+  app.items = [...app.items.filter((i) => !ids.has(i.id)), ...list];
+}
+
+async function capture({ kind, text, imageBlob }) {
+  let imageUrl = null;
+  if (imageBlob) {
+    if (!app.assets) {
+      toast('No puedo guardar fotos aquí. Escríbalo, por favor.');
+      return;
+    }
+    toast('Subiendo la foto…');
+    imageUrl = await uploadPhoto(app.assets, imageBlob);
+    if (!imageUrl) {
+      toast('No pude subir la foto. Inténtelo de nuevo en un momento.');
+      return;
+    }
+  }
+  const item = newCapture({ kind, text, imageUrl }, new Date());
+  upsertLocal([item]);
+  wagAndy($('andy'));
+  if (app.demo) {
+    toast('Guardado (ejemplo: no se guarda de verdad).');
+    return;
+  }
+  app.queue = enqueue(app.queue, item);
+  persistQueue();
+  try {
+    await app.store?.putItem(item);
+    toast('Guardado.');
+  } catch {
+    toast('Guardado en este equipo. Lo subo cuando vuelva la conexión.');
+  }
+  scheduleDrain(DRAIN_DELAY_MS);
+}
+
+function scheduleDrain(ms) {
+  clearTimeout(app.drainTimer);
+  app.drainTimer = setTimeout(drain, ms);
+}
+
+function classifyContext() {
+  const areas = new Set(app.containers.filter((c) => c.kind === 'area' && !c.archivedAt).map((c) => c.name));
+  for (const i of app.items) if (i.area) areas.add(i.area);
+  const projects = app.containers.filter((c) => c.kind === 'proyecto' && !c.archivedAt).map((c) => c.name);
+  return { areas: [...areas].slice(0, 20), projects, today: todayLocal(new Date()) };
+}
+
+async function drain() {
+  if (app.draining || !app.ai || !app.store || !app.fresh) return;
+  // También lo pendiente que quedó guardado sin clasificar (otro equipo, app cerrada).
+  for (const i of app.items) {
+    if (i.status === 'pendiente' && isActive(i) && !app.queue.some((q) => q.id === i.id)) app.queue = enqueue(app.queue, i);
+  }
+  if (!app.queue.length) return;
+  app.draining = true;
+  try {
+    const today = todayLocal(new Date());
+    let urgent = false;
+    let dated = null;
+    app.queue = await drainQueue(app.queue, {
+      classifyBatch: (items) => app.ai.classifyBatch(items, classifyContext()),
+      save: (pieces) => app.store.putItems(pieces),
+      onClassified: (_item, pieces) => {
+        upsertLocal(pieces);
+        for (const p of pieces) {
+          if (p.importance === 'importante' || p.due === today) urgent = true;
+          if (p.dueSource === 'auto') dated = p;
+        }
+      },
+    });
+    persistQueue();
+    if (dated) {
+      const p = dated;
+      toast(`«${p.title}»: ${dueLabel(p, new Date()).toLowerCase()}.`, { action: { label: 'Quitar fecha', onClick: () => clearAutoDate(p.id) } });
+    }
+    if (urgent) app.lastEventAt = new Date().toISOString();
+    await ensureBoard();
+  } finally {
+    app.draining = false;
+  }
+}
+
+async function clearAutoDate(id) {
+  const item = find(id);
+  if (!item) return;
+  await saveItem({ ...item, due: null, time: null, dueSource: null, repeat: null });
+  toast('Fecha quitada.');
+  paint();
+}
+
 // ---------- arranque ----------
 
 async function startDemo() {
@@ -245,6 +360,13 @@ async function start() {
     });
   });
 
+  claude.use('dictation').then((d) => {
+    app.voice = createVoice(d);
+    document.dispatchEvent(new Event('andy:voice'));
+  });
+  claude.use('assets').then((a) => { app.assets = a; });
+  window.addEventListener('online', () => scheduleDrain(1000));
+
   const profileRes = await withTimeout(app.store.getProfile().catch(() => null), LOAD_TIMEOUT_MS);
   if (profileRes?.confirmed) {
     app.profileConfirmed = true;
@@ -274,6 +396,7 @@ async function start() {
       app.fresh = true;
       clearTimeout(timer);
       setStatus(null);
+      scheduleDrain(3000); // al abrir: ordena lo que haya quedado pendiente
     }
     if (app.fresh) ensureBoard();
     else paint();
@@ -286,6 +409,16 @@ async function start() {
 }
 
 readCache();
+loadQueue();
 paint();
+mountCapture($('bar'), {
+  onSubmit: (c) => capture(c).catch(() => toast('No pude guardar eso. Inténtelo de nuevo.')),
+  voice: { // delega en el dictado real cuando llegue
+    get available() { return app.voice.available; },
+    get listening() { return app.voice.listening; },
+    start: (o) => app.voice.start(o),
+    stop: () => app.voice.stop(),
+  },
+});
 if (app.demo) startDemo();
 else start().catch(() => setStatus('Algo falló al arrancar. Recargue la página.'));

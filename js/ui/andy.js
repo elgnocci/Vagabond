@@ -48,3 +48,13 @@ export function renderAndy(el, mood) {
   svg.dataset.mood = mood;
   for (const g of svg.querySelectorAll('[data-s]')) g.style.opacity = state[g.dataset.s] ? '1' : '0';
 }
+
+// Andy mueve las orejas: «guardado».
+export function wagAndy(el) {
+  const svg = el.querySelector('svg');
+  if (!svg) return;
+  svg.classList.remove('wag');
+  void svg.getBoundingClientRect(); // reinicia la animación
+  svg.classList.add('wag');
+  setTimeout(() => svg.classList.remove('wag'), 1000);
+}
