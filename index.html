@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="es" data-moment="manana">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Andy</title>
+<meta name="claude:search" content="Andy es un segundo cerebro personal con un perro mayordomo ilustrado como mascota. Cada momento del día arma un tablero corto con lo principal, recordatorios, agenda y proyectos, y permite marcar hecho, posponer o archivar. Se parece a una app de tareas estilo Android con un asistente que ordena las capturas.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,400;8..144,500;8..144,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<main id="app">
+  <header class="top">
+    <div class="hello">
+      <p id="today" class="date"></p>
+      <div id="andy" class="andy"></div>
+    </div>
+    <p id="greeting" class="bubble">Un momento, estoy ordenando su día.</p>
+    <p id="status" class="status" hidden></p>
+  </header>
+  <div id="board" class="board" aria-live="polite"></div>
+</main>
+<footer id="bar" class="bar"></footer>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
