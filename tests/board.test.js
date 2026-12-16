@@ -1,0 +1,101 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { collectBoardInputs, fallbackBoard, validateAiBoard, shouldRebuild, dueAlerts } from '../js/core/board.js';
+
+let n = 0;
+const item = (o = {}) => ({
+  id: `i${++n}`, createdAt: new Date(2026, 11, 1).toISOString(), status: 'clasificado', type: 'tarea', title: `Tarea ${n}`,
+  area: null, project: null, due: null, time: null, importance: 'normal', repeat: null,
+  doneAt: null, archivedAt: null, snoozedUntil: null, pinned: false, original: { kind: 'texto', text: '' }, ...o,
+});
+const inputs = (items, now, extra = {}) => collectBoardInputs({ items, containers: [], now, pinnedIds: [], ...extra });
+
+test('de noche con 2 vencidos: tarjeta de recordatorios con ambos', () => {
+  const now = new Date(2026, 11, 16, 20, 0);
+  const a = item({ due: '2026-12-14' }), b = item({ due: '2026-12-15' });
+  const board = fallbackBoard(inputs([a, b], now));
+  const rec = board.cards.find((c) => c.kind === 'recordatorios');
+  assert.ok(rec);
+  assert.deepEqual([...rec.itemIds].sort(), [a.id, b.id].sort());
+  assert.match(rec.why, /venc/i);
+});
+
+test('con 5 tareas, Lo principal tiene 3', () => {
+  const now = new Date(2026, 11, 16, 8, 0);
+  const items = [1, 2, 3, 4, 5].map(() => item());
+  const board = fallbackBoard(inputs(items, now));
+  const p = board.cards.find((c) => c.kind === 'principal');
+  assert.equal(p.itemIds.length, 3);
+  assert.equal(board.cards.length <= 7, true);
+});
+
+test('lo vencido va primero en Lo principal', () => {
+  const now = new Date(2026, 11, 16, 8, 0);
+  const late = item({ due: '2026-12-10' });
+  const board = fallbackBoard(inputs([item(), item(), item(), late], now));
+  assert.equal(board.cards.find((c) => c.kind === 'principal').itemIds[0], late.id);
+});
+
+test('en horario laboral el trabajo pasa adelante; de noche, lo personal', () => {
+  const work = item({ area: 'Trabajo' }), home = item({ area: 'Casa' });
+  const tarde = fallbackBoard(inputs([home, work], new Date(2026, 11, 16, 10, 0)));
+  assert.equal(tarde.cards.find((c) => c.kind === 'principal').itemIds[0], work.id);
+  const noche = fallbackBoard(inputs([work, home], new Date(2026, 11, 16, 20, 0)));
+  assert.equal(noche.cards.find((c) => c.kind === 'principal').itemIds[0], home.id);
+});
+
+test('día tranquilo: tarjeta tranquilo y como mucho 3 tarjetas', () => {
+  const board = fallbackBoard(inputs([], new Date(2026, 11, 16, 8, 0)));
+  assert.ok(board.cards.some((c) => c.kind === 'tranquilo'));
+  assert.equal(board.cards.length <= 3, true);
+});
+
+test('Revisar no aparece en horario laboral, sí en la mañana', () => {
+  const r = item({ status: 'revisar' });
+  const tarde = fallbackBoard(inputs([r, item()], new Date(2026, 11, 16, 10, 0)));
+  assert.equal(tarde.cards.some((c) => c.kind === 'revisar'), false);
+  const manana = fallbackBoard(inputs([r, item()], new Date(2026, 11, 16, 8, 0)));
+  assert.equal(manana.cards.filter((c) => c.kind === 'revisar').length, 1);
+});
+
+test('validateAiBoard descarta ids inexistentes y recorta a 3', () => {
+  const now = new Date(2026, 11, 16, 8, 0);
+  const items = [item(), item(), item(), item()];
+  const inp = inputs(items, now);
+  const ai = { greeting: 'Buenos días.', cards: [{ kind: 'principal', itemIds: ['falso', ...items.map((i) => i.id)], why: 'x' }] };
+  const board = validateAiBoard(ai, inp);
+  const p = board.cards.find((c) => c.kind === 'principal');
+  assert.equal(p.itemIds.includes('falso'), false);
+  assert.equal(p.itemIds.length, 3);
+  assert.equal(board.greeting, 'Buenos días.');
+});
+
+test('validateAiBoard con basura devuelve null', () => {
+  const inp = inputs([item()], new Date(2026, 11, 16, 8, 0));
+  assert.equal(validateAiBoard({ nada: true }, inp), null);
+  assert.equal(validateAiBoard(null, inp), null);
+});
+
+test('validateAiBoard no deja Revisar en la tarde laboral', () => {
+  const r = item({ status: 'revisar' });
+  const inp = inputs([r, item()], new Date(2026, 11, 16, 10, 0));
+  const board = validateAiBoard({ greeting: 'Hola', cards: [{ kind: 'revisar', itemIds: [r.id], why: 'x' }] }, inp);
+  assert.equal(board.cards.some((c) => c.kind === 'revisar'), false);
+});
+
+test('shouldRebuild', () => {
+  const s = (d) => d.toISOString();
+  const b = { moment: 'manana', day: '2026-12-16', builtAt: s(new Date(2026, 11, 16, 8, 0)) };
+  assert.equal(shouldRebuild(b, { now: new Date(2026, 11, 16, 8, 30), lastEventAt: null }), false);
+  assert.equal(shouldRebuild(b, { now: new Date(2026, 11, 16, 9, 0), lastEventAt: null }), true);
+  assert.equal(shouldRebuild(b, { now: new Date(2026, 11, 16, 8, 30), lastEventAt: s(new Date(2026, 11, 16, 8, 20)) }), true);
+  assert.equal(shouldRebuild(null, { now: new Date(), lastEventAt: null }), true);
+});
+
+test('dueAlerts', () => {
+  const now = new Date(2026, 11, 16, 15, 0);
+  const a = item({ due: '2026-12-16', time: '14:59' });
+  const b = item({ due: '2026-12-16', time: '14:00', snoozedUntil: { date: '2026-12-17', time: null } });
+  const c = item({ due: '2026-12-16', time: '16:00' });
+  assert.deepEqual(dueAlerts([a, b, c], now).map((i) => i.id), [a.id]);
+});
