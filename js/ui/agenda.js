@@ -1,5 +1,6 @@
 // Agenda propia: hoy y los próximos 7 días, agrupados por día; lo sin fecha al final.
 import { h } from './dom.js';
+import { openPanel } from './sheet.js';
 import { agendaGroups } from '../core/agenda.js';
 
 const TYPE_LABEL = { tarea: 'Tarea', idea: 'Idea', nota: 'Nota', evento: 'Evento', recordatorio: 'Recordatorio' };
@@ -27,21 +28,5 @@ export function openAgenda({ items, now, onDone, onOpen }) {
     notes.length ? h('details', { class: 'more' }, h('summary', { text: `Notas e ideas (${notes.length})` }), h('ul', { class: 'rows' }, notes.map(row))) : null,
   ];
 
-  let closeFn;
-  const panel = h('div', { class: 'sheet tall', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Agenda' },
-    h('div', { class: 'panel-head' }, h('h2', { text: 'Agenda' }), h('button', { class: 'opt ghost', type: 'button', onclick: () => closeFn() }, 'Cerrar')),
-    h('div', { class: 'panel-body' }, ...body),
-  );
-  const scrim = h('div', { class: 'scrim', onclick: (e) => { if (e.target === scrim) closeFn(); } }, panel);
-  const onKey = (e) => { if (e.key === 'Escape') closeFn(); };
-  closeFn = () => {
-    document.removeEventListener('keydown', onKey);
-    scrim.classList.remove('open');
-    setTimeout(() => scrim.remove(), 180);
-    opener?.focus?.();
-  };
-  document.body.append(scrim);
-  document.addEventListener('keydown', onKey);
-  requestAnimationFrame(() => { scrim.classList.add('open'); panel.querySelector('button')?.focus(); });
-  return closeFn;
+  return openPanel('Agenda', body, opener);
 }

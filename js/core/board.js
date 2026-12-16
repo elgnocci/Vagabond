@@ -23,6 +23,11 @@ const GREETINGS = { manana: 'Buenos días.', tarde: 'Buenas tardes.', noche: 'Bu
 const isWork = (i) => i.area === WORK_AREA;
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
+// Pospuesto para otro día: no compite hasta que llegue su fecha.
+export function snoozedAway(item, today) {
+  return Boolean(item.snoozedUntil?.date && item.snoozedUntil.date > today);
+}
+
 export function collectBoardInputs({ items, containers = [], now, schedule = DEFAULT_SCHEDULE, pinnedIds = [] }) {
   const today = todayLocal(now);
   const moment = momentOfDay(now, schedule);
@@ -41,6 +46,7 @@ export function collectBoardInputs({ items, containers = [], now, schedule = DEF
   const pinned = active.filter((i) => i.pinned || pinSet.has(i.id));
 
   const candidates = actionable
+    .filter((i) => !snoozedAway(i, today))
     .filter((i) => daysTo(i) === null || daysTo(i) <= LOOKAHEAD_DAYS)
     .sort(rankWith({ pinSet, daysTo, workTime }));
 

@@ -3,6 +3,7 @@ import { h } from './dom.js';
 import { openSheet } from './sheet.js';
 import { todayLocal, daysBetween, parseLocalDate } from '../core/time.js';
 import { isActive, effectiveDue } from '../core/items.js';
+import { snoozedAway } from '../core/board.js';
 
 const DAY_FMT = new Intl.DateTimeFormat('es-CL', { weekday: 'short', day: 'numeric', month: 'short' });
 
@@ -80,7 +81,7 @@ export async function itemMenu(item, handlers, { swap = false, pinned = false } 
 export function renderBoard(el, board, itemsById, handlers, { now = new Date(), pinnedIds = [] } = {}) {
   const cards = [];
   for (const card of board?.cards ?? []) {
-    const items = card.itemIds.map((id) => itemsById.get(id)).filter((i) => i && isActive(i));
+    const items = card.itemIds.map((id) => itemsById.get(id)).filter((i) => i && isActive(i) && !snoozedAway(i, todayLocal(now)));
     const standalone = card.kind === 'tranquilo' || (card.kind === 'proyecto' && card.why);
     if (!standalone && !items.length) continue; // ya resuelto: la tarjeta se va sola
     const nightOverdue = board.moment === 'noche' && card.kind === 'recordatorios';

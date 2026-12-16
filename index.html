@@ -14,11 +14,12 @@
 <main id="app">
   <header class="top">
     <div class="hello">
-      <div class="date-row"><p id="today" class="date"></p><button id="agenda-btn" class="chip" type="button">Agenda</button></div>
+      <div class="date-row"><p id="today" class="date"></p><span class="top-actions"><button id="agenda-btn" class="chip" type="button">Agenda</button><button id="settings-btn" class="chip" type="button">Ajustes</button></span></div>
       <div id="andy" class="andy"></div>
     </div>
     <p id="greeting" class="bubble">Un momento, estoy ordenando su día.</p>
     <p id="status" class="status" hidden></p>
+    <p id="usage-note" class="usage-note" hidden></p>
   </header>
   <div id="board" class="board" aria-live="polite"></div>
 </main>

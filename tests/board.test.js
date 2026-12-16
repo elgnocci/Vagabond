@@ -126,3 +126,11 @@ test('validateAiBoard completa con el proyecto aunque no tenga ítems propios', 
   const board = validateAiBoard({ greeting: 'Hola', cards: [] }, inp);
   assert.deepEqual(board.cards.map((c) => c.kind), ['principal', 'proyecto']);
 });
+
+test('lo pospuesto para otro día no compite por Lo principal', () => {
+  const now = new Date(2026, 11, 16, 8, 0);
+  const a = item({ snoozedUntil: { date: '2026-12-17', time: null } });
+  const b = item({ snoozedUntil: { date: '2026-12-16', time: '18:00' } });
+  const inp = collectBoardInputs({ items: [a, b], containers: [], now, pinnedIds: [] });
+  assert.deepEqual(inp.candidates.map((i) => i.id), [b.id]);
+});

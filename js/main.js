@@ -15,6 +15,7 @@ import { uploadPhoto, loadImage } from './platform/photos.js';
 import { renderBoard, dueLabel, itemMenu } from './ui/board.js';
 import { createAlerts } from './ui/alerts.js';
 import { openAgenda } from './ui/agenda.js';
+import { openSettings } from './ui/settings.js';
 import { dueAlerts } from './core/board.js';
 import { openSheet } from './ui/sheet.js';
 import { toast } from './ui/dom.js';
@@ -75,7 +76,21 @@ function paint() {
   $('today').textContent = date.charAt(0).toUpperCase() + date.slice(1);
   renderAndy($('andy'), andyMood({ now, items: app.items, lastOpenAt: app.prevOpenAt, schedule: schedule() }));
   if (app.board?.greeting) $('greeting').textContent = app.board.greeting;
+  paintUsage(now);
   renderBoard($('board'), app.board, byId(), handlers, { now, pinnedIds: pinnedIds() });
+}
+
+const USAGE_NOTES = {
+  aviso: 'Me permito advertirle que vamos en el 80 % de las consultas del mes. Todo sigue igual; al llegar al tope pasaré a modo ahorro.',
+  ahorro: 'Modo ahorro: llegamos al tope de consultas del mes. Sigo trabajando, con respuestas más breves, hasta que empiece el mes nuevo.',
+};
+
+function paintUsage(now) {
+  const level = usageLevel(app.usage, app.profile.usageLimit ?? DEFAULT_LIMIT, now);
+  const el = $('usage-note');
+  el.hidden = !USAGE_NOTES[level];
+  el.textContent = USAGE_NOTES[level] ?? '';
+  el.className = `usage-note ${level}`;
 }
 
 function readCache() {
@@ -494,6 +509,42 @@ $('agenda-btn').addEventListener('click', () => {
     onOpen: (id) => {
       const item = find(id);
       if (item) itemMenu(item, handlers, { pinned: pinnedIds().includes(id) });
+    },
+  });
+});
+
+$('settings-btn').addEventListener('click', () => {
+  const close = openSettings({
+    profile: app.profile,
+    usage: app.usage,
+    now: new Date(),
+    containers: app.containers,
+    board: app.board,
+    itemsById: byId(),
+    actions: {
+      async saveSchedule(next) {
+        await saveProfile({ schedule: next });
+        toast('Horario guardado.');
+        await ensureBoard();
+        paint();
+      },
+      async saveLimit(n) {
+        await saveProfile({ usageLimit: n });
+        toast(`Tope: ${n} consultas al mes.`);
+        paint();
+      },
+      async archiveContainer(id) {
+        const c = app.containers.find((x) => x.id === id);
+        if (!c) return;
+        const next = { ...c, archivedAt: new Date().toISOString() };
+        app.containers = app.containers.map((x) => (x.id === id ? next : x));
+        await app.store?.putContainer(next).catch(() => toast('No pude guardar el cambio.'));
+        toast(`«${c.name}» quitado. Sus cosas siguen guardadas.`);
+      },
+      redoInterview() {
+        close();
+        startInterview();
+      },
     },
   });
 });

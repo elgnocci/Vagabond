@@ -43,3 +43,25 @@ export function openSheet({ title, message = null, options }) {
     });
   });
 }
+
+// Panel alto con título y cerrar (agenda, ajustes). Devuelve la función que lo cierra.
+export function openPanel(title, body, opener = document.activeElement, { onClose = null } = {}) {
+  let closeFn;
+  const panel = h('div', { class: 'sheet tall', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+    h('div', { class: 'panel-head' }, h('h2', { text: title }), h('button', { class: 'opt ghost', type: 'button', onclick: () => closeFn() }, 'Cerrar')),
+    h('div', { class: 'panel-body' }, ...body),
+  );
+  const scrim = h('div', { class: 'scrim', onclick: (e) => { if (e.target === scrim) closeFn(); } }, panel);
+  const onKey = (e) => { if (e.key === 'Escape') closeFn(); };
+  closeFn = () => {
+    document.removeEventListener('keydown', onKey);
+    scrim.classList.remove('open');
+    setTimeout(() => scrim.remove(), 180);
+    opener?.focus?.();
+    onClose?.();
+  };
+  document.body.append(scrim);
+  document.addEventListener('keydown', onKey);
+  requestAnimationFrame(() => { scrim.classList.add('open'); panel.querySelector('button')?.focus(); });
+  return closeFn;
+}

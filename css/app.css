@@ -159,3 +159,29 @@ body.locked{overflow:hidden}
 .day span{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--bg);color:var(--soft);font-size:14px;font-weight:600}
 .day input:checked+span{background:var(--pri);color:var(--on-pri)}
 .day input:focus-visible+span{outline:3px solid var(--pri);outline-offset:2px}
+
+.top-actions{display:flex;gap:8px}
+.usage-note{grid-column:1/-1;background:var(--card);border-radius:18px;padding:12px 14px;font-size:14px;color:var(--ink);border-inline-start:4px solid var(--pri)}
+.usage-note.ahorro{border-color:var(--late)}
+.set-block{background:var(--bg);border-radius:20px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.set-block h3{margin:0;font-size:16px;font-weight:600;color:var(--pri)}
+.usage-big{font-size:28px;font-weight:500;line-height:1.1}
+.meter{height:10px;border-radius:10px;background:var(--cont);overflow:hidden}
+.meter span{display:block;height:100%;background:var(--pri);border-radius:10px}
+.meter.lvl-aviso span{background:#C77700}
+.meter.lvl-ahorro span{background:var(--late)}
+.inline{display:flex;gap:8px;align-items:flex-end}
+.grow{flex:1}
+.inline input{font:16px 'Roboto Flex',system-ui,sans-serif;color:var(--ink);background:var(--card);border:2px solid var(--cont);border-radius:14px;padding:10px 12px;min-height:48px;width:100%}
+.inline .opt{min-height:48px}
+.row-main.static{cursor:default}
+.widget{display:flex;gap:12px;align-items:center;background:var(--cont);color:var(--on-cont);border-radius:28px;padding:14px 16px}
+.andy.wmini{width:64px;flex:none;margin:0}
+.w-title{font-weight:600;font-size:15px}
+.widget ol{list-style:none;margin:4px 0 0;padding:0;font-size:14px;line-height:1.5}
+.notif{background:var(--card);border-radius:22px;padding:12px 16px;box-shadow:0 1px 4px rgb(0 0 0 / .12)}
+.n-app{font-size:12px;color:var(--soft)}
+.n-title{font-weight:600}
+.n-body{font-size:14px;color:var(--soft);overflow-wrap:anywhere}
+.n-actions{display:flex;gap:18px;margin-top:8px;font-size:14px;font-weight:600;color:var(--pri)}
+.set-block .day span{background:var(--card)}
