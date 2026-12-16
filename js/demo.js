@@ -18,6 +18,8 @@ export function demoData(now) {
     it({ title: 'Reunión de equipo', type: 'evento', due: t, time: '10:00', area: 'Trabajo' }),
     it({ title: 'Comprar tierra para el huerto', project: 'Huerto' }),
     it({ title: 'Algo sobre el cumpleaños de la Cata', status: 'revisar', type: 'nota' }),
+    it({ title: 'Sacar a pasear a Andy', doneAt: new Date(now.getTime() - 3600000).toISOString() }),
+    it({ title: 'Regalo de la Cata: un libro de cocina', type: 'nota', summary: 'Antes del 20 de diciembre' }),
   ];
   const containers = [{ id: 'demo-p1', kind: 'proyecto', name: 'Huerto', nextStep: 'Comprar tierra para el huerto', archivedAt: null }];
   return { items, containers };

@@ -1,6 +1,10 @@
 // Arranque de Andy: pinta lo último conocido al instante, conecta guardado y Claude sin bloquear, y mantiene el tablero.
 import { DEFAULT_SCHEDULE, momentOfDay, todayLocal, addDays } from './core/time.js';
-import { complete, archive, snooze, isActive, newCapture } from './core/items.js';
+import { complete, archive, snooze, isActive, newCapture, doneToday, effectiveDue } from './core/items.js';
+import { overdueItems } from './core/mood.js';
+import { searchItems } from './core/search.js';
+import { cleanChatAction, needsConfirm, applyChatAction, cleanCites } from './core/chat.js';
+import { renderChat, renderSuggestions } from './ui/chat.js';
 import { enqueue, drainQueue, QUEUE_KEY } from './core/queue.js';
 import { snoozeTargets } from './core/recurrence.js';
 import { andyMood } from './core/mood.js';
@@ -14,7 +18,7 @@ import { createVoice } from './platform/voice.js';
 import { uploadPhoto, loadImage } from './platform/photos.js';
 import { renderBoard, dueLabel, itemMenu } from './ui/board.js';
 import { createAlerts } from './ui/alerts.js';
-import { openAgenda } from './ui/agenda.js';
+import { renderAgenda } from './ui/agenda.js';
 import { openSettings } from './ui/settings.js';
 import { dueAlerts } from './core/board.js';
 import { openSheet } from './ui/sheet.js';
@@ -27,7 +31,8 @@ const LOAD_TIMEOUT_MS = 10000;
 const DRAIN_DELAY_MS = 20000;
 const MAX_PINNED = 2;
 const CACHE_KEY = 'andy.cache.v1';
-const DATE_FMT = new Intl.DateTimeFormat('es-CL', { weekday: 'long', day: 'numeric', month: 'long' });
+const WEEKDAY = new Intl.DateTimeFormat('es-CL', { weekday: 'long' });
+const CHAT_SHOWN = 60;
 
 const $ = (id) => document.getElementById(id);
 const app = {
@@ -51,6 +56,9 @@ const app = {
   queue: [],
   draining: false,
   drainTimer: null,
+  status: null,
+  chat: [],
+  tab: 'tablero',
 };
 
 const schedule = () => ({ ...DEFAULT_SCHEDULE, ...(app.profile.schedule ?? {}) });
@@ -62,22 +70,21 @@ function withTimeout(promise, ms) {
 }
 
 function setStatus(text) {
-  const el = $('status');
-  el.hidden = !text;
-  el.textContent = text ?? '';
+  app.status = text;
+  paint();
 }
 
 // ---------- pintado ----------
 
-function paint() {
-  const now = new Date();
-  document.documentElement.dataset.moment = momentOfDay(now, schedule());
-  const date = DATE_FMT.format(now);
-  $('today').textContent = date.charAt(0).toUpperCase() + date.slice(1);
-  renderAndy($('andy'), andyMood({ now, items: app.items, lastOpenAt: app.prevOpenAt, schedule: schedule() }));
-  if (app.board?.greeting) $('greeting').textContent = app.board.greeting;
-  paintUsage(now);
-  renderBoard($('board'), app.board, byId(), handlers, { now, pinnedIds: pinnedIds() });
+function nextUp(now) {
+  const today = todayLocal(now);
+  const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const timed = app.items
+    .filter((i) => isActive(i) && i.status === 'clasificado' && effectiveDue(i) === today)
+    .map((i) => ({ i, t: i.snoozedUntil?.time ?? i.time }))
+    .filter(({ t }) => t && t >= hhmm)
+    .sort((a, b) => a.t.localeCompare(b.t));
+  return timed[0] ? { time: timed[0].t, title: timed[0].i.title } : null;
 }
 
 const USAGE_NOTES = {
@@ -85,12 +92,36 @@ const USAGE_NOTES = {
   ahorro: 'Modo ahorro: llegamos al tope de consultas del mes. Sigo trabajando, con respuestas más breves, hasta que empiece el mes nuevo.',
 };
 
-function paintUsage(now) {
+function paint() {
+  const now = new Date();
+  const moment = momentOfDay(now, schedule());
+  document.documentElement.dataset.moment = moment;
+  const mood = andyMood({ now, items: app.items, lastOpenAt: app.prevOpenAt, schedule: schedule() });
   const level = usageLevel(app.usage, app.profile.usageLimit ?? DEFAULT_LIMIT, now);
-  const el = $('usage-note');
-  el.hidden = !USAGE_NOTES[level];
-  el.textContent = USAGE_NOTES[level] ?? '';
-  el.className = `usage-note ${level}`;
+  const notes = [];
+  if (app.status) notes.push({ text: app.status });
+  if (USAGE_NOTES[level]) notes.push({ text: USAGE_NOTES[level], cls: level });
+  const today = todayLocal(now);
+  renderBoard($('board'), app.board, byId(), handlers, {
+    now, moment, pinnedIds: pinnedIds(), notes,
+    renderAndyInto: (el) => renderAndy(el, mood),
+    counts: {
+      overdue: overdueItems(app.items.filter((i) => i.status === 'clasificado' && i.type !== 'evento'), now).length,
+      revisar: app.items.filter((i) => isActive(i) && i.status === 'revisar').length,
+      done: doneToday(app.items, now),
+    },
+    next: nextUp(now),
+    onSettings: openSettingsPanel,
+    onNext: () => go('agenda'),
+    onCounter: (kind) => {
+      if (kind === 'revisar') openRevisar();
+      else if (kind === 'vencidos') go('agenda');
+    },
+  });
+  renderAndy($('andy-chat'), mood === 'durmiendo' ? 'durmiendo' : 'contento');
+  if (app.tab === 'agenda') paintAgenda();
+  if (app.tab === 'andy') paintChat();
+  void today;
 }
 
 function readCache() {
@@ -263,36 +294,38 @@ function upsertLocal(list) {
   app.items = [...app.items.filter((i) => !ids.has(i.id)), ...list];
 }
 
-async function capture({ kind, text, imageBlob }) {
+// Guarda una captura al instante y la deja en la cola. quiet: sin avisos (el chat ya responde). soon: ordenar en 2 s.
+async function capture({ kind, text, imageBlob, quiet = false, soon = false }) {
   let imageUrl = null;
   if (imageBlob) {
     if (!app.assets) {
       toast('No puedo guardar fotos aquí. Escríbalo, por favor.');
-      return;
+      return null;
     }
     toast('Subiendo la foto…');
     imageUrl = await uploadPhoto(app.assets, imageBlob);
     if (!imageUrl) {
       toast('No pude subir la foto. Inténtelo de nuevo en un momento.');
-      return;
+      return null;
     }
   }
   const item = newCapture({ kind, text, imageUrl }, new Date());
   upsertLocal([item]);
-  wagAndy($('andy'));
+  if ($('andy')) wagAndy($('andy'));
   if (app.demo) {
-    toast('Guardado (ejemplo: no se guarda de verdad).');
-    return;
+    if (!quiet) toast('Guardado (ejemplo: no se guarda de verdad).');
+    return item;
   }
   app.queue = enqueue(app.queue, item);
   persistQueue();
   try {
     await app.store?.putItem(item);
-    toast('Guardado.');
+    if (!quiet) toast('Guardado.');
   } catch {
     toast('Guardado en este equipo. Lo subo cuando vuelva la conexión.');
   }
-  scheduleDrain(DRAIN_DELAY_MS);
+  scheduleDrain(soon ? 2000 : DRAIN_DELAY_MS);
+  return item;
 }
 
 function scheduleDrain(ms) {
@@ -477,6 +510,7 @@ async function start() {
       clearTimeout(timer);
       setStatus(null);
       scheduleDrain(3000); // al abrir: ordena lo que haya quedado pendiente
+      app.store.getChat().then((msgs) => { app.chat = msgs.slice(-CHAT_SHOWN); paint(); }).catch(() => {});
       checkAlerts();
     }
     if (app.fresh) ensureBoard();
@@ -501,8 +535,8 @@ function checkAlerts() {
   }
 }
 
-$('agenda-btn').addEventListener('click', () => {
-  openAgenda({
+function paintAgenda() {
+  renderAgenda($('agenda'), {
     items: app.items,
     now: new Date(),
     onDone: (id) => handlers.done(id),
@@ -511,9 +545,9 @@ $('agenda-btn').addEventListener('click', () => {
       if (item) itemMenu(item, handlers, { pinned: pinnedIds().includes(id) });
     },
   });
-});
+}
 
-$('settings-btn').addEventListener('click', () => {
+function openSettingsPanel() {
   const close = openSettings({
     profile: app.profile,
     usage: app.usage,
@@ -547,16 +581,172 @@ $('settings-btn').addEventListener('click', () => {
       },
     },
   });
-});
+}
 
 setInterval(checkAlerts, 60000);
 
+// ---------- pestañas ----------
+
+const TABS = ['tablero', 'andy', 'agenda'];
+
+function go(tab) {
+  if (location.hash !== `#${tab}`) location.hash = tab;
+  else showTab();
+}
+
+function showTab() {
+  const h = location.hash.replace('#', '');
+  app.tab = TABS.includes(h) ? h : 'tablero';
+  for (const t of TABS) $(`view-${t}`).hidden = t !== app.tab;
+  for (const a of document.querySelectorAll('.tabs a')) {
+    if (a.dataset.tab === app.tab) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
+  paint();
+  window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', showTab);
+
+function openRevisar() {
+  const list = app.items.filter((i) => isActive(i) && i.status === 'revisar');
+  if (!list.length) return toast('Nada por revisar. Todo en orden.');
+  openSheet({
+    title: 'Por revisar',
+    message: 'Capturas en que tuve dudas. Toque una para decidir qué hacer.',
+    options: list.slice(0, 8).map((i) => ({ label: i.title, value: i.id })),
+  }).then((id) => {
+    const item = id && find(id);
+    if (item) itemMenu(item, handlers, {});
+  });
+}
+
+// ---------- chat ----------
+
+const chatId = () => globalThis.crypto?.randomUUID?.() ?? `m-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+const chatHandlers = {
+  cite(id) {
+    const item = find(id);
+    if (item) itemMenu(item, handlers, { pinned: pinnedIds().includes(id) });
+  },
+  async undo(msgId) {
+    const msg = app.chat.find((m) => m.id === msgId);
+    if (!msg?.undo) return;
+    const current = find(msg.undo.id);
+    if (msg.undo.before) await saveItem({ ...msg.undo.before });
+    else if (current) await saveItem(archive(current, new Date())); // era una captura nueva
+    await updateMsg(msg, { state: 'undone' });
+    paint();
+  },
+  async confirm(msgId, yes) {
+    const msg = app.chat.find((m) => m.id === msgId);
+    if (!msg?.confirm) return;
+    if (!yes) {
+      await updateMsg(msg, { state: 'cancelled' });
+      return addMsg({ from: 'andy', text: 'Entendido, lo dejo como estaba.' });
+    }
+    const item = find(msg.confirm.id);
+    if (!item) return;
+    await saveItem(applyChatAction(msg.confirm, item, new Date()));
+    await updateMsg(msg, { state: 'done', undo: { id: item.id, before: item } });
+    paint();
+  },
+};
+
+function paintChat() {
+  renderChat($('chat-log'), app.chat.slice(-CHAT_SHOWN), byId(), chatHandlers);
+}
+
+async function persistMsg(msg) {
+  if (app.store && !app.demo && !msg.thinking) await app.store.putChat(msg).catch(() => {});
+}
+
+async function addMsg(partial) {
+  const msg = { id: chatId(), at: new Date().toISOString(), cites: [], state: null, ...partial };
+  app.chat.push(msg);
+  paintChat();
+  await persistMsg(msg);
+  return msg;
+}
+
+async function updateMsg(msg, patch) {
+  Object.assign(msg, patch);
+  paintChat();
+  await persistMsg(msg);
+}
+
+const brief = (i) => ({ id: i.id, title: i.title, type: i.type, status: i.status, due: effectiveDue(i), time: i.snoozedUntil?.time ?? i.time, dueSource: i.dueSource, area: i.area, project: i.project, summary: i.summary, done: Boolean(i.doneAt), createdAt: String(i.createdAt).slice(0, 10) });
+
+function chatCandidates(text, now) {
+  const today = todayLocal(now);
+  const week = addDays(today, 7);
+  const active = app.items.filter((i) => isActive(i) && i.status !== 'pendiente');
+  const pool = new Map();
+  for (const i of searchItems(app.items, text, { limit: 12 })) pool.set(i.id, i);
+  for (const i of active.filter((x) => effectiveDue(x) && effectiveDue(x) <= week)) pool.set(i.id, i);
+  for (const i of [...active].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 10)) pool.set(i.id, i);
+  return [...pool.values()].slice(0, 25).map(brief);
+}
+
+const QUESTION = /\?\s*$|^(qu[eé]|cu[aá]l|cu[aá]ndo|d[oó]nde|c[oó]mo|qui[eé]n|tengo|hay|resumen|ideas)\b/i;
+
+async function sendChat({ kind, text, imageBlob }) {
+  const now = new Date();
+  if (imageBlob) {
+    await addMsg({ from: 'me', text: text || 'Foto' });
+    await capture({ kind, text, imageBlob });
+    await addMsg({ from: 'andy', text: 'Recibida. Leo la foto y la ordeno en un momento.' });
+    return;
+  }
+  await addMsg({ from: 'me', text });
+  const thinking = { id: 'thinking', from: 'andy', text: 'Andy está pensando…', thinking: true };
+  app.chat.push(thinking);
+  paintChat();
+  const history = app.chat.filter((m) => !m.thinking).slice(-9, -1).map((m) => ({ de: m.from === 'me' ? 'usuario' : 'andy', texto: m.text }));
+  const res = app.ai && !app.demo
+    ? await app.ai.chatTurn({ message: text, history, candidates: chatCandidates(text, now), today: todayLocal(now), weekday: WEEKDAY.format(now) })
+    : null;
+  app.chat = app.chat.filter((m) => m !== thinking);
+
+  if (!res) return chatFallback({ kind, text });
+
+  const action = cleanChatAction(res.action, app.items, now);
+  const cites = cleanCites(res.cites, app.items);
+  if (action.kind === 'capturar') {
+    const item = await capture({ kind, text: action.text, quiet: true, soon: true });
+    return addMsg({ from: 'andy', text: res.reply, cites, undo: item ? { id: item.id, before: null } : null, state: item ? 'done' : null });
+  }
+  if (action.kind === 'ninguna') return addMsg({ from: 'andy', text: res.reply, cites });
+  const item = find(action.id);
+  if (needsConfirm(action, item)) {
+    return addMsg({ from: 'andy', text: `${res.reply} ¿Confirmo el cambio de fecha?`, cites: [item.id], confirm: action, state: 'pending' });
+  }
+  await saveItem(applyChatAction(action, item, now));
+  await addMsg({ from: 'andy', text: res.reply, cites: [item.id], undo: { id: item.id, before: item }, state: 'done' });
+  paint();
+}
+
+// Sin Claude: lo que parece pregunta se responde buscando; lo demás se anota.
+async function chatFallback({ kind, text }) {
+  if (QUESTION.test(text.trim())) {
+    const found = searchItems(app.items.filter(isActive), text, { limit: 4 });
+    return addMsg({
+      from: 'andy',
+      text: found.length ? 'No pude consultar a Claude, pero esto es lo que encontré con esas palabras:' : 'No pude consultar a Claude y no encontré nada con esas palabras.',
+      cites: found.map((i) => i.id),
+    });
+  }
+  const item = await capture({ kind, text, quiet: true });
+  return addMsg({ from: 'andy', text: 'Anotado. Lo ordeno en cuanto pueda hablar con Claude.', undo: item ? { id: item.id, before: null } : null, state: item ? 'done' : null });
+}
+
 readCache();
 loadQueue();
-paint();
+showTab();
+renderSuggestions($('suggestions'), (t) => sendChat({ kind: 'texto', text: t }).catch(() => toast('No pude enviar eso.')));
 mountCapture($('bar'), {
-  onSubmit: (c) => capture(c).catch(() => toast('No pude guardar eso. Inténtelo de nuevo.')),
+  onSubmit: (c) => sendChat(c).catch(() => toast('No pude guardar eso. Inténtelo de nuevo.')),
   voice: voiceDelegate,
+  placeholder: 'Anote o pregunte a Andy',
 });
 if (app.demo) startDemo();
 else start().catch(() => setStatus('Algo falló al arrancar. Recargue la página.'));

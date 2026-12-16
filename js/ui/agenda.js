@@ -1,12 +1,10 @@
 // Agenda propia: hoy y los próximos 7 días, agrupados por día; lo sin fecha al final.
 import { h } from './dom.js';
-import { openPanel } from './sheet.js';
 import { agendaGroups } from '../core/agenda.js';
 
 const TYPE_LABEL = { tarea: 'Tarea', idea: 'Idea', nota: 'Nota', evento: 'Evento', recordatorio: 'Recordatorio' };
 
-export function openAgenda({ items, now, onDone, onOpen }) {
-  const opener = document.activeElement;
+export function renderAgenda(el, { items, now, onDone, onOpen }) {
   const { groups, undated, notes } = agendaGroups(items, now);
   const row = (i) => {
     const time = i.snoozedUntil?.time ?? i.time;
@@ -28,5 +26,5 @@ export function openAgenda({ items, now, onDone, onOpen }) {
     notes.length ? h('details', { class: 'more' }, h('summary', { text: `Notas e ideas (${notes.length})` }), h('ul', { class: 'rows' }, notes.map(row))) : null,
   ];
 
-  return openPanel('Agenda', body, opener);
+  el.replaceChildren(...body.flat().filter(Boolean));
 }

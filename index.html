@@ -4,26 +4,41 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Andy</title>
-<meta name="claude:search" content="Andy es un segundo cerebro personal con un perro mayordomo ilustrado como mascota. Cada momento del día arma un tablero corto con lo principal, recordatorios, agenda y proyectos, y permite marcar hecho, posponer o archivar. Se parece a una app de tareas estilo Android con un asistente que ordena las capturas.">
+<meta name="claude:search" content="Andy es un segundo cerebro personal con un perro mayordomo ilustrado como mascota. Tiene un tablero estilo bento con lo principal del día, contadores y próximos compromisos, un chat para anotar, preguntar y pedir cambios, y una agenda semanal. Se parece a una app Android de tareas con asistente.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,400;8..144,500;8..144,600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,400;8..144,500;8..144,600;8..144,700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
 <main id="app">
-  <header class="top">
-    <div class="hello">
-      <div class="date-row"><p id="today" class="date"></p><span class="top-actions"><button id="agenda-btn" class="chip" type="button">Agenda</button><button id="settings-btn" class="chip" type="button">Ajustes</button></span></div>
-      <div id="andy" class="andy"></div>
+  <section id="view-tablero" class="view" aria-label="Tablero">
+    <div id="board" class="bento" aria-live="polite"></div>
+  </section>
+
+  <section id="view-andy" class="view chat-view" aria-label="Chat con Andy" hidden>
+    <header class="chat-head">
+      <div id="andy-chat" class="andy mini"></div>
+      <div><h1>Andy</h1><p>Su mayordomo, siempre a mano</p></div>
+    </header>
+    <div id="chat-log" class="chat-log" aria-live="polite"></div>
+    <div class="chat-foot">
+      <div id="suggestions" class="suggestions"></div>
+      <div id="bar"></div>
     </div>
-    <p id="greeting" class="bubble">Un momento, estoy ordenando su día.</p>
-    <p id="status" class="status" hidden></p>
-    <p id="usage-note" class="usage-note" hidden></p>
-  </header>
-  <div id="board" class="board" aria-live="polite"></div>
+  </section>
+
+  <section id="view-agenda" class="view" aria-label="Agenda" hidden>
+    <h1 class="view-title">Agenda</h1>
+    <div id="agenda" class="agenda"></div>
+  </section>
 </main>
-<footer id="bar" class="bar"></footer>
+
+<nav class="tabs" aria-label="Secciones">
+  <a href="#tablero" data-tab="tablero"><span class="pill"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="10" rx="2"/><rect x="13" y="3" width="8" height="6" rx="2"/><rect x="13" y="11" width="8" height="10" rx="2"/><rect x="3" y="15" width="8" height="6" rx="2"/></svg></span>Tablero</a>
+  <a href="#andy" data-tab="andy"><span class="pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></span>Andy</a>
+  <a href="#agenda" data-tab="agenda"><span class="pill"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>Agenda</a>
+</nav>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>
