@@ -61,3 +61,10 @@ test('uso, tablero y contenedores', async () => {
 test('un ítem sin id no se guarda', async () => {
   await assert.rejects(createStore(fakeDb()).putItem({ title: 'x' }));
 });
+
+test('chat se guarda y vuelve ordenado', async () => {
+  const store = createStore(fakeDb());
+  await store.putChat({ id: 'm2', at: '2026-12-16T10:01:00Z', from: 'andy', text: 'b' });
+  await store.putChat({ id: 'm1', at: '2026-12-16T10:00:00Z', from: 'me', text: 'a' });
+  assert.deepEqual((await store.getChat()).map((m) => m.id), ['m1', 'm2']);
+});

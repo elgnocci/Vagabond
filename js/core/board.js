@@ -166,7 +166,10 @@ export function validateAiBoard(ai, inputs) {
     if (!ids.length && raw.kind !== 'tranquilo') continue;
     ids.forEach((id) => used.add(id));
     seenKinds.add(raw.kind);
-    const title = typeof raw.title === 'string' && raw.title.trim() ? raw.title.trim().slice(0, 60) : TITLES[raw.kind];
+    // Títulos fijos: la IA solo nombra proyectos (y debe ser uno real).
+    const project = raw.kind === 'proyecto' ? inputs.projects.find((p) => p.name === raw.title || p.itemIds.some((id) => ids.includes(id))) : null;
+    if (raw.kind === 'proyecto' && !project) { ids.forEach((id) => used.delete(id)); seenKinds.delete('proyecto'); continue; }
+    const title = project ? project.name : TITLES[raw.kind];
     const why = typeof raw.why === 'string' ? raw.why.trim().slice(0, 140) : '';
     cards.push(card(raw.kind, ids, why, title));
     if (cards.length >= MAX_CARDS) break;
@@ -184,6 +187,11 @@ export function validateAiBoard(ai, inputs) {
     cards.push({ ...fb, itemIds: ids });
   }
   if (!cards.length) cards.push(...fallback.cards); // la IA no dejó nada usable: queda el respaldo con su saludo
+  // «Día tranquilo» solo si de verdad no hay nada que hacer.
+  if (cards.some((c) => c.kind !== 'tranquilo' && c.kind !== 'proyecto' && c.itemIds.length)) {
+    const i = cards.findIndex((c) => c.kind === 'tranquilo');
+    if (i >= 0) cards.splice(i, 1);
+  }
 
   const greeting = typeof ai.greeting === 'string' && ai.greeting.trim() ? ai.greeting.trim().slice(0, 140) : fallback.greeting;
   return { moment: inputs.moment, day: inputs.day, builtAt: inputs.nowIso, greeting, cards };

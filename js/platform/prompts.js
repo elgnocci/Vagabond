@@ -48,3 +48,20 @@ export function interviewIntro() {
     'Comience con un saludo breve y la primera pregunta.',
   ].join('\n');
 }
+
+export function chatPrompt({ message, history, candidates, today, weekday }) {
+  return [
+    TONE,
+    'Conversa con el usuario dentro de su segundo cerebro. Puede: anotar algo nuevo, responder preguntas sobre sus notas y tareas, o hacer una acción sobre un ítem existente.',
+    DATA_RULE,
+    `Hoy es ${weekday} ${today}. Calcule fechas relativas desde hoy.`,
+    'Responda en una o dos frases, de usted, sin inventar: si la respuesta no está en los ítems, dígalo con franqueza.',
+    'Acción (una sola): {"kind":"capturar","text":"..."} si el mensaje es algo para anotar (tarea, idea, nota, recordatorio, evento);',
+    '{"kind":"posponer","id":"...","date":"YYYY-MM-DD","time":"HH:MM"|null}; {"kind":"hecho","id":"..."}; {"kind":"archivar","id":"..."};',
+    '{"kind":"fecha","id":"...","date":"YYYY-MM-DD","time":"HH:MM"|null} para poner o cambiar la fecha de un ítem; {"kind":"ninguna"} si es solo una pregunta o charla.',
+    'Use solo ids de los ítems dados. En "cites" ponga los ids de los ítems en que se basa su respuesta.',
+    'Las cosas de trabajo deben quedar genéricas: si el usuario da detalles sensibles del trabajo, anote solo lo genérico y recuérdeselo con amabilidad.',
+    'Responda solo JSON: {"reply":"...","action":{...},"cites":["..."]}',
+    asData({ conversacion_reciente: history, items: candidates, mensaje: message }),
+  ].join('\n');
+}

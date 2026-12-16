@@ -81,8 +81,15 @@ export function applyClassification(item, result) {
 
 export function complete(item, now) {
   const next = nextDue(item, todayLocal(now));
-  if (next) return { ...item, due: next, snoozedUntil: null };
+  if (next) return { ...item, due: next, snoozedUntil: null, lastDoneAt: now.toISOString() };
   return { ...item, doneAt: now.toISOString() };
+}
+
+// Cuántas cosas se hicieron hoy (incluye repeticiones completadas hoy).
+export function doneToday(items, now) {
+  const today = todayLocal(now);
+  const isToday = (iso) => Boolean(iso) && todayLocal(new Date(iso)) === today;
+  return items.filter((i) => isToday(i.doneAt) || isToday(i.lastDoneAt)).length;
 }
 
 export function archive(item, now) {

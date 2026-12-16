@@ -134,3 +134,14 @@ test('lo pospuesto para otro día no compite por Lo principal', () => {
   const inp = collectBoardInputs({ items: [a, b], containers: [], now, pinnedIds: [] });
   assert.deepEqual(inp.candidates.map((i) => i.id), [b.id]);
 });
+
+test('validateAiBoard usa títulos fijos y quita tranquilo si hay tareas', () => {
+  const now = new Date(2026, 11, 16, 15, 0);
+  const t = item({ title: 'Comprar regalo' });
+  const inp = collectBoardInputs({ items: [t], containers: [], now, pinnedIds: [] });
+  const board = validateAiBoard({ greeting: 'Hola', cards: [
+    { kind: 'principal', title: 'Lo más a mano', itemIds: [t.id], why: 'x' },
+    { kind: 'tranquilo', title: 'Agenda despejada', itemIds: [], why: 'y' },
+  ] }, inp);
+  assert.deepEqual(board.cards.map((c) => [c.kind, c.title]), [['principal', 'Lo principal']]);
+});

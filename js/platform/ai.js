@@ -1,6 +1,6 @@
 // Conexión con Claude a través de `sample`. Nunca lanza: ante cualquier problema devuelve null y la app sigue con reglas.
 import { tierFor } from '../core/usage.js';
-import { classifyPrompt, boardPrompt, interviewIntro, asData } from './prompts.js';
+import { classifyPrompt, boardPrompt, interviewIntro, asData, chatPrompt } from './prompts.js';
 
 export const BATCH_SIZE = 5;
 const HHMM = /^\d{2}:\d{2}$/;
@@ -63,6 +63,13 @@ export function createAi({ sample, getUsageLevel = () => 'normal', onCall = () =
       const out = await ask(boardPrompt(data, profileNotes), 'tablero');
       if (!Array.isArray(out?.cards)) return null;
       return { greeting: typeof out.greeting === 'string' ? out.greeting : '', cards: out.cards };
+    },
+
+    // Un turno de chat. candidates: ítems relevantes (búsqueda local + recientes), ya resumidos.
+    async chatTurn({ message, history = [], candidates = [], today, weekday = '' }) {
+      const out = await ask(chatPrompt({ message, history: history.slice(-8), candidates: candidates.slice(0, 25), today, weekday }), 'chat', { cache: false });
+      if (typeof out?.reply !== 'string' || !out.reply.trim()) return null;
+      return { reply: out.reply.trim().slice(0, 800), action: out.action ?? { kind: 'ninguna' }, cites: Array.isArray(out.cites) ? out.cites : [] };
     },
 
     async interviewTurn(history) {

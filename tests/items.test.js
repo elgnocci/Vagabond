@@ -82,3 +82,13 @@ test('posponer guarda fecha y hora', () => {
   const s = snooze(c, { date: '2026-12-17', time: null });
   assert.deepEqual(s.snoozedUntil, { date: '2026-12-17', time: null });
 });
+
+test('doneToday cuenta lo hecho hoy, también repeticiones', async () => {
+  const { doneToday } = await import('../js/core/items.js');
+  const now = new Date(2026, 11, 16, 20, 0);
+  const a = complete(newCapture({ kind: 'texto', text: 'a' }, now), now);
+  const r = complete({ ...newCapture({ kind: 'texto', text: 'r' }, now), due: '2026-12-16', repeat: { every: 'dia' } }, now);
+  const old = { ...newCapture({ kind: 'texto', text: 'o' }, now), doneAt: new Date(2026, 11, 15, 10).toISOString() };
+  assert.equal(r.due, '2026-12-17');
+  assert.equal(doneToday([a, r, old], now), 2);
+});

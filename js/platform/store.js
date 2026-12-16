@@ -36,6 +36,14 @@ export function createStore(db) {
     getBoard: () => readDoc('settings/board'),
     saveBoard: (b) => db.doc('settings/board').set(b),
     watchContainers: (cb) => watch('containers', cb),
+    async getChat() {
+      const snap = await db.collection('chat').get();
+      return snap.docs.map(plain).sort((a, b) => String(a.at).localeCompare(String(b.at)));
+    },
+    async putChat(msg) {
+      checkId(msg);
+      await db.doc(`chat/${msg.id}`).set(msg);
+    },
     async putContainer(c) {
       checkId(c);
       await db.doc(`containers/${c.id}`).set(c);
