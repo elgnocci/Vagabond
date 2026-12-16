@@ -19,6 +19,8 @@ import { dueAlerts } from './core/board.js';
 import { openSheet } from './ui/sheet.js';
 import { toast } from './ui/dom.js';
 import { demoData } from './demo.js';
+import { openInterview } from './ui/interview.js';
+import { applyInterview } from './core/interview.js';
 
 const LOAD_TIMEOUT_MS = 10000;
 const DRAIN_DELAY_MS = 20000;
@@ -28,7 +30,7 @@ const DATE_FMT = new Intl.DateTimeFormat('es-CL', { weekday: 'long', day: 'numer
 
 const $ = (id) => document.getElementById(id);
 const app = {
-  demo: location.hash === '#demo',
+  demo: location.hash.startsWith('#demo'),
   store: null,
   ai: null,
   items: [],
@@ -41,6 +43,8 @@ const app = {
   fresh: false, // ya llegó una lectura que no es de caché
   lastEventAt: null,
   building: false,
+  buildStartedAt: '',
+  rebuildAfter: false,
   voice: createVoice(null),
   assets: null,
   queue: [],
@@ -96,12 +100,17 @@ function writeCache() {
 
 async function ensureBoard({ force = false } = {}) {
   const now = new Date();
-  if (app.building) return;
+  if (app.building) {
+    // Llegó algo nuevo mientras se armaba: se vuelve a armar al terminar, una vez.
+    if (force || (app.lastEventAt && app.lastEventAt > app.buildStartedAt)) app.rebuildAfter = true;
+    return;
+  }
   if (!force && !shouldRebuild(app.board, { now, schedule: schedule(), lastEventAt: app.lastEventAt })) {
     paint();
     return;
   }
   app.building = true;
+  app.buildStartedAt = now.toISOString();
   try {
     const inputs = collectBoardInputs({ items: app.items, containers: app.containers, now, schedule: schedule(), pinnedIds: pinnedIds() });
     let board = null;
@@ -117,6 +126,10 @@ async function ensureBoard({ force = false } = {}) {
     }
   } finally {
     app.building = false;
+  }
+  if (app.rebuildAfter) {
+    app.rebuildAfter = false;
+    await ensureBoard({ force: true });
   }
 }
 
@@ -322,6 +335,46 @@ async function clearAutoDate(id) {
   paint();
 }
 
+// ---------- entrevista ----------
+
+const voiceDelegate = { // delega en el dictado real cuando llegue
+  get available() { return app.voice.available; },
+  get listening() { return app.voice.listening; },
+  start: (o) => app.voice.start(o),
+  stop: () => app.voice.stop(),
+};
+
+function startInterview() {
+  openInterview({
+    ai: app.demo ? null : app.ai,
+    voice: voiceDelegate,
+    onFinish: (extracted) => finishInterview(extracted, { skipped: false }).catch(() => toast('No pude guardar todo. Inténtelo de nuevo en Ajustes.')),
+    onSkip: () => finishInterview({}, { skipped: true }).catch(() => {}),
+  });
+}
+
+async function finishInterview(extracted, { skipped }) {
+  const now = new Date();
+  const { containers, schedule, captures } = applyInterview(extracted, { now, existing: app.containers });
+  if (app.demo) {
+    toast(`Ejemplo: ${containers.length} áreas y proyectos, ${captures.length} pendientes.`);
+    return;
+  }
+  for (const c of containers) await app.store.putContainer(c);
+  app.containers = [...app.containers, ...containers];
+  await saveProfile({ schedule, interviewDone: true, interviewSkipped: skipped });
+  for (const item of captures) {
+    upsertLocal([item]);
+    app.queue = enqueue(app.queue, item);
+    await app.store.putItem(item).catch(() => {});
+  }
+  persistQueue();
+  if (!skipped) toast('Muy bien. Ya tengo con qué empezar.');
+  app.lastEventAt = now.toISOString();
+  await drain();
+  await ensureBoard({ force: true });
+}
+
 // ---------- arranque ----------
 
 async function startDemo() {
@@ -333,7 +386,8 @@ async function startDemo() {
   const inputs = collectBoardInputs({ items, containers, now: new Date(), schedule: schedule(), pinnedIds: [] });
   app.board = fallbackBoard(inputs);
   paint();
-  checkAlerts();
+  if (location.hash === '#demo-entrevista') startInterview();
+  else checkAlerts();
   setInterval(paint, 60000);
 }
 
@@ -354,7 +408,7 @@ async function start() {
   app.store = createStore(db);
 
   // Claude se conecta aparte: si tarda o no está, el tablero se arma con reglas.
-  claude.use('sample').then((sample) => {
+  const sampleReady = claude.use('sample').then((sample) => {
     if (!sample) return;
     app.ai = createAi({
       sample,
@@ -388,6 +442,11 @@ async function start() {
   if (stored?.cards) app.board = stored;
 
   app.store.watchContainers((containers) => { app.containers = containers; });
+
+  if (app.profileConfirmed && app.profile.interviewDone !== true) {
+    await withTimeout(sampleReady, LOAD_TIMEOUT_MS);
+    startInterview();
+  }
 
   const timer = setTimeout(() => {
     if (!app.fresh) {
@@ -446,12 +505,7 @@ loadQueue();
 paint();
 mountCapture($('bar'), {
   onSubmit: (c) => capture(c).catch(() => toast('No pude guardar eso. Inténtelo de nuevo.')),
-  voice: { // delega en el dictado real cuando llegue
-    get available() { return app.voice.available; },
-    get listening() { return app.voice.listening; },
-    start: (o) => app.voice.start(o),
-    stop: () => app.voice.stop(),
-  },
+  voice: voiceDelegate,
 });
 if (app.demo) startDemo();
 else start().catch(() => setStatus('Algo falló al arrancar. Recargue la página.'));

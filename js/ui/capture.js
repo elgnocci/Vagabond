@@ -17,12 +17,12 @@ const MIC = ['M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z', 'M5 11a7 7 
 const SEND = ['M5 12h13', 'M12 5l7 7-7 7'];
 const CAM = ['M4 8h3l2-3h6l2 3h3v11H4z', 'M12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z'];
 
-export function mountCapture(el, { onSubmit, voice }) {
+export function mountCapture(el, { onSubmit, voice, photo = true, id = 'capture', placeholder = 'Anote algo para Andy', label: labelText = 'Capturar o preguntar a Andy' }) {
   let base = ''; // texto escrito antes de dictar
-  const input = h('input', { id: 'capture', type: 'text', enterkeyhint: 'send', autocomplete: 'off', placeholder: 'Anote algo para Andy' });
-  const label = h('label', { for: 'capture', class: 'sr', text: 'Capturar o preguntar a Andy' });
-  const file = h('input', { id: 'photo', type: 'file', accept: 'image/*', capture: 'environment', class: 'sr', tabindex: '-1' });
-  const photoBtn = h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Foto', onclick: () => file.click() }, icon(CAM));
+  const input = h('input', { id, type: 'text', enterkeyhint: 'send', autocomplete: 'off', placeholder });
+  const label = h('label', { for: id, class: 'sr', text: labelText });
+  const file = h('input', { id: `${id}-photo`, type: 'file', accept: 'image/*', capture: 'environment', class: 'sr', tabindex: '-1' });
+  const photoBtn = photo ? h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Foto', onclick: () => file.click() }, icon(CAM)) : null;
   const action = h('button', { type: 'button', class: 'main-btn', 'aria-label': 'Dictar' });
 
   const hasText = () => input.value.trim().length > 0;
@@ -87,7 +87,7 @@ export function mountCapture(el, { onSubmit, voice }) {
     onSubmit({ kind: 'foto', text, imageBlob: blob });
   });
 
-  el.replaceChildren(h('div', { class: 'capture' }, label, input, file, photoBtn, action));
+  el.replaceChildren(h('div', { class: 'capture' }, label, input, photo ? file : null, photoBtn, action));
   refresh();
-  return { refresh, focus: () => input.focus() };
+  return { refresh, focus: () => input.focus(), setDisabled: (v) => { input.disabled = v; action.disabled = v || action.disabled; if (!v) refresh(); } };
 }

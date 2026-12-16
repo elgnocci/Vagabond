@@ -172,7 +172,7 @@ export function validateAiBoard(ai, inputs) {
     if (fb.kind !== 'proyecto' && seenKinds.has(fb.kind)) continue;
     if (fb.kind === 'tranquilo') continue;
     const ids = fb.itemIds.filter((id) => !used.has(id));
-    if (!ids.length) continue;
+    if (!ids.length && fb.kind !== 'proyecto') continue; // un proyecto se muestra por su siguiente paso
     ids.forEach((id) => used.add(id));
     seenKinds.add(fb.kind);
     cards.push({ ...fb, itemIds: ids });

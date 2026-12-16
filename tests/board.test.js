@@ -118,3 +118,11 @@ test('agendaGroups: vencido, hoy ordenado por hora, 7 días y sin fecha', async 
   assert.deepEqual(undated.map((i) => i.id), [nodate.id]);
   assert.deepEqual(notes.map((i) => i.id), [note.id]);
 });
+
+test('validateAiBoard completa con el proyecto aunque no tenga ítems propios', () => {
+  const now = new Date(2026, 11, 16, 8, 0);
+  const t = item();
+  const inp = collectBoardInputs({ items: [t], containers: [{ id: 'p1', kind: 'proyecto', name: 'Huerto', nextStep: 'Comprar tierra' }], now, pinnedIds: [] });
+  const board = validateAiBoard({ greeting: 'Hola', cards: [] }, inp);
+  assert.deepEqual(board.cards.map((c) => c.kind), ['principal', 'proyecto']);
+});
