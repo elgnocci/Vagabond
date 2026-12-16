@@ -99,3 +99,22 @@ test('dueAlerts', () => {
   const c = item({ due: '2026-12-16', time: '16:00' });
   assert.deepEqual(dueAlerts([a, b, c], now).map((i) => i.id), [a.id]);
 });
+
+test('agendaGroups: vencido, hoy ordenado por hora, 7 días y sin fecha', async () => {
+  const { agendaGroups } = await import('../js/core/agenda.js');
+  const now = new Date(2026, 11, 16, 9, 0);
+  const late = item({ due: '2026-12-15' });
+  const t2 = item({ due: '2026-12-16', time: '15:00' });
+  const t1 = item({ due: '2026-12-16', time: '09:30', type: 'evento' });
+  const far = item({ due: '2026-12-30' });
+  const nodate = item();
+  const note = item({ type: 'nota' });
+  const backup = item({ type: 'nota', title: 'Dictado original' });
+  const child = item({ parentId: backup.id, due: '2026-12-17' });
+  const pend = item({ status: 'pendiente' });
+  const { groups, undated, notes } = agendaGroups([late, t2, t1, far, nodate, note, backup, child, pend], now);
+  assert.deepEqual(groups.map((g) => g.label), ['Vencido', 'Hoy', 'Mañana']);
+  assert.deepEqual(groups[1].items.map((i) => i.id), [t1.id, t2.id]);
+  assert.deepEqual(undated.map((i) => i.id), [nodate.id]);
+  assert.deepEqual(notes.map((i) => i.id), [note.id]);
+});

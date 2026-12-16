@@ -12,7 +12,10 @@ import { renderAndy, wagAndy } from './ui/andy.js';
 import { mountCapture } from './ui/capture.js';
 import { createVoice } from './platform/voice.js';
 import { uploadPhoto, loadImage } from './platform/photos.js';
-import { renderBoard, dueLabel } from './ui/board.js';
+import { renderBoard, dueLabel, itemMenu } from './ui/board.js';
+import { createAlerts } from './ui/alerts.js';
+import { openAgenda } from './ui/agenda.js';
+import { dueAlerts } from './core/board.js';
 import { openSheet } from './ui/sheet.js';
 import { toast } from './ui/dom.js';
 import { demoData } from './demo.js';
@@ -200,6 +203,8 @@ const handlers = {
     writeCache();
   },
 
+  clearDate: (id) => clearAutoDate(id),
+
   async night(id, action) {
     const item = find(id);
     if (!item) return;
@@ -328,6 +333,7 @@ async function startDemo() {
   const inputs = collectBoardInputs({ items, containers, now: new Date(), schedule: schedule(), pinnedIds: [] });
   app.board = fallbackBoard(inputs);
   paint();
+  checkAlerts();
   setInterval(paint, 60000);
 }
 
@@ -397,6 +403,7 @@ async function start() {
       clearTimeout(timer);
       setStatus(null);
       scheduleDrain(3000); // al abrir: ordena lo que haya quedado pendiente
+      checkAlerts();
     }
     if (app.fresh) ensureBoard();
     else paint();
@@ -407,6 +414,32 @@ async function start() {
     if (document.visibilityState === 'visible') ensureBoard();
   });
 }
+
+// ---------- avisos y agenda ----------
+
+const alerts = createAlerts({ onDone: (id) => handlers.done(id), onSnooze: (id) => handlers.snooze(id) });
+
+function checkAlerts() {
+  const fresh = alerts.check(dueAlerts(app.items, new Date()));
+  if (fresh) {
+    app.lastEventAt = new Date().toISOString();
+    ensureBoard();
+  }
+}
+
+$('agenda-btn').addEventListener('click', () => {
+  openAgenda({
+    items: app.items,
+    now: new Date(),
+    onDone: (id) => handlers.done(id),
+    onOpen: (id) => {
+      const item = find(id);
+      if (item) itemMenu(item, handlers, { pinned: pinnedIds().includes(id) });
+    },
+  });
+});
+
+setInterval(checkAlerts, 60000);
 
 readCache();
 loadQueue();

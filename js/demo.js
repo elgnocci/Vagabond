@@ -12,7 +12,7 @@ export function demoData(now) {
   const items = [
     it({ title: 'Pagar la cuenta de la luz', due: t, importance: 'importante', area: 'Casa' }),
     it({ title: 'Renovar el seguro del auto', due: addDays(t, -1), type: 'recordatorio', area: 'Casa' }),
-    it({ title: 'Preparar la presentación del jueves', due: addDays(t, 2), area: 'Trabajo' }),
+    it({ title: 'Preparar la presentación', due: addDays(t, 2), area: 'Trabajo' }),
     it({ title: 'Llamar al veterinario por la vacuna de Andy', area: 'Casa' }),
     it({ title: 'Revisar el informe mensual', area: 'Trabajo' }),
     it({ title: 'Reunión de equipo', type: 'evento', due: t, time: '10:00', area: 'Trabajo' }),

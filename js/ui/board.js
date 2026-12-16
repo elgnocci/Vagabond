@@ -38,16 +38,7 @@ function itemRow(item, { card, index, now, handlers, pinnedIds, nightOverdue }) 
     handlers.done(item.id);
   } }, ICON_CHECK());
 
-  const more = async () => {
-    const options = [
-      { label: 'Posponer…', value: 'snooze', primary: true },
-      card.kind === 'principal' && { label: 'Cambiar por otra', value: 'swap' },
-      { label: pinned ? 'Soltar' : 'Fijar en el tablero', value: 'pin' },
-      { label: 'No me importa', value: 'dismiss' },
-    ].filter(Boolean);
-    const choice = await openSheet({ title: item.title, options });
-    if (choice) handlers[choice](item.id);
-  };
+  const more = () => itemMenu(item, handlers, { swap: card.kind === 'principal', pinned });
 
   const text = h('button', { class: 'row-main', type: 'button', onclick: more, 'aria-label': `${item.title}. Más opciones` },
     h('span', { class: 'row-title', text: item.title }),
@@ -71,6 +62,19 @@ function itemRow(item, { card, index, now, handlers, pinnedIds, nightOverdue }) 
     ));
   }
   return row;
+}
+
+// Menú de un ítem (tablero y agenda).
+export async function itemMenu(item, handlers, { swap = false, pinned = false } = {}) {
+  const options = [
+    { label: 'Posponer…', value: 'snooze', primary: true },
+    swap && { label: 'Cambiar por otra', value: 'swap' },
+    { label: pinned ? 'Soltar' : 'Fijar en el tablero', value: 'pin' },
+    item.dueSource === 'auto' && { label: 'Quitar fecha', value: 'clearDate' },
+    { label: 'No me importa', value: 'dismiss' },
+  ].filter(Boolean);
+  const choice = await openSheet({ title: item.title, message: item.summary ?? null, options });
+  if (choice) handlers[choice](item.id);
 }
 
 export function renderBoard(el, board, itemsById, handlers, { now = new Date(), pinnedIds = [] } = {}) {
