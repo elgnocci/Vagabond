@@ -26,19 +26,24 @@ function meter(done, total) {
   return h('div', { class: 'day-meter', role: 'img', 'aria-label': `${done} de ${DAY_MIN} mínimo, ${done} de ${total} en la lista` }, cells);
 }
 
-// ctx: {now, streak, handlers:{done, open, move, remove, add}, dueLabel}
+// ctx: {now, streak, handlers:{done, open, move, remove, add, plan}, dueLabel, tomorrow: null | {count}}
 export function renderDayTile(list, itemsById, ctx) {
   const { handlers } = ctx;
   const entries = list.entries.map((e) => ({ ...e, item: itemsById.get(e.id) })).filter((e) => e.item);
   const { done } = dayProgress(list);
   const over = isOverfull(list);
+  // Desde las 18:00: pie para dejar armada la de mañana.
+  const tomorrow = ctx.tomorrow ? h('div', { class: 'tomorrow' },
+    h('p', { class: 'why', text: ctx.tomorrow.count ? `Mañana: ${ctx.tomorrow.count} de ${DAY_MAX}` : 'Mañana: sin armar' }),
+    h('button', { type: 'button', class: 'link', onclick: handlers.plan }, ctx.tomorrow.count ? 'Ver mañana' : 'Armar mañana')) : null;
 
   if (!entries.length) {
     return h('section', { class: 'tile t-day empty wide', 'aria-label': 'Mi lista de hoy' },
       h('p', { class: 'k', text: 'Mi lista de hoy' }),
       h('p', { class: 'say', text: 'Elija hasta 5 cosas, en orden. Con 3 el día está cumplido.' }),
       ctx.streak > 0 ? h('p', { class: 'why', text: `Racha: ${ctx.streak} ${ctx.streak === 1 ? 'día' : 'días'}` }) : null,
-      h('button', { type: 'button', class: 'opt pri', onclick: handlers.add }, 'Armar mi lista'));
+      h('button', { type: 'button', class: 'opt pri', onclick: handlers.add }, 'Armar mi lista'),
+      tomorrow);
   }
 
   const status = done >= DAY_MIN ? `Mínimo cumplido · ${done}/${entries.length}` : `${done} de ${DAY_MIN} mínimo · ${done}/${entries.length}`;
@@ -68,47 +73,66 @@ export function renderDayTile(list, itemsById, ctx) {
     meter(done, entries.length),
     over ? h('p', { class: 'note-inline', text: `Se juntaron ${entries.length}. Quite ${entries.length - DAY_MAX} para quedar en ${DAY_MAX}.` }) : null,
     h('ol', { class: 'rows' }, rows),
-    entries.length < DAY_MAX ? h('button', { type: 'button', class: 'link add', onclick: handlers.add }, `+ Agregar (${entries.length} de ${DAY_MAX})`) : null);
+    entries.length < DAY_MAX ? h('button', { type: 'button', class: 'link add', onclick: handlers.add }, `+ Agregar (${entries.length} de ${DAY_MAX})`) : null,
+    tomorrow);
 }
 
-// Panel para armar la lista: escribir algo nuevo o elegir de lo pendiente.
-// onAdd(id) y onAddText(text) devuelven true si entró.
-export function openDayPicker({ candidates, count, onAdd, onAddText }) {
-  let n = count;
-  const counter = h('p', { class: 'why' });
-  const paintCount = () => { counter.textContent = `${n} de ${DAY_MAX} en la lista de hoy.`; };
-  paintCount();
-  const full = () => n >= DAY_MAX;
-  const buttons = [];
-  const refreshButtons = () => { for (const b of buttons) if (b.dataset.added !== '1') b.disabled = full(); };
+// Panel para armar la lista de hoy y, desde las 18:00, la de mañana.
+// Cada pestaña: {key, label, newHint, empty, count(), candidates(), planned()?: [{id,title}], pendingCount?,
+//   onAdd(id), onAddText(text) → true si entró, onMove?(id, dir), onRemove?(id)}
+export function openDayPicker({ tabs, start }) {
+  let current = tabs.find((t) => t.key === start) ?? tabs[0];
+  const body = h('div', { class: 'pick-body' });
+  const small = (d, label, onclick, disabled = false) => h('button', { type: 'button', class: 'mini', 'aria-label': label, disabled, onclick }, glyph(d));
 
-  const input = h('input', { type: 'text', class: 'f-input', placeholder: 'Algo nuevo para hoy', 'aria-label': 'Algo nuevo para hoy', enterkeyhint: 'done' });
-  const addText = async () => {
-    const text = input.value.trim();
-    if (!text || full()) return;
-    input.value = '';
-    if (await onAddText(text)) { n++; paintCount(); refreshButtons(); }
+  const paint = (focusInput = false) => {
+    const t = current;
+    const n = t.count();
+    const full = n >= DAY_MAX;
+    const input = h('input', { type: 'text', class: 'f-input', placeholder: t.newHint, 'aria-label': t.newHint, enterkeyhint: 'done', disabled: full });
+    const addText = async () => {
+      const text = input.value.trim();
+      if (!text || full) return;
+      input.value = '';
+      if (await t.onAddText(text)) paint(true);
+    };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addText(); } });
+
+    const planned = t.planned ? t.planned() : [];
+    const plannedList = planned.length ? h('ol', { class: 'rows planned' }, planned.map((it, index) => h('li', { class: 'row' },
+      h('span', { class: `num${index < DAY_MIN ? ' first' : ''}`, 'aria-hidden': 'true', text: String(index + 1) }),
+      h('span', { class: 'row-main static' }, h('span', { class: 'row-title', text: it.title })),
+      h('div', { class: 'order' },
+        small(UP, `Subir: ${it.title}`, () => { t.onMove(it.id, -1); paint(); }, index === 0),
+        small(X, `Quitar de mañana: ${it.title}`, () => { t.onRemove(it.id); paint(); }))))) : null;
+
+    const candidates = t.candidates();
+    const list = h('ul', { class: 'rows pick' }, candidates.map((item) => h('li', {},
+      h('button', { type: 'button', class: 'pick-row', disabled: full, onclick: async () => {
+        if (current.count() >= DAY_MAX) return;
+        if (await t.onAdd(item.id)) paint();
+      } }, h('span', { class: 'plus', 'aria-hidden': 'true', text: '+' }), h('span', { class: 'row-title', text: item.title })))));
+
+    body.replaceChildren(
+      h('p', { class: 'why', text: `${n} de ${DAY_MAX} en ${t.key === 'manana' ? 'la lista de mañana' : 'la lista de hoy'}.` }),
+      t.pendingCount ? h('p', { class: 'why', text: t.pendingCount === 1 ? 'Si no la termina, la que queda de hoy se suma sola al final.' : `Si no las termina, las ${t.pendingCount} que quedan de hoy se suman solas al final.` }) : null,
+      plannedList,
+      h('div', { class: 'inline' }, input, h('button', { type: 'button', class: 'opt pri', disabled: full, onclick: addText }, 'Agregar')),
+      candidates.length ? h('p', { class: 'f-label', text: 'De lo pendiente' }) : h('p', { class: 'why', text: t.empty }),
+      list,
+    );
+    if (focusInput && !full) input.focus();
   };
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addText(); } });
 
-  const list = h('ul', { class: 'rows pick' }, candidates.map((item) => {
-    const b = h('button', { type: 'button', class: 'pick-row', disabled: full(), onclick: async () => {
-      if (b.dataset.added === '1' || full()) return;
-      if (await onAdd(item.id)) {
-        b.dataset.added = '1';
-        b.disabled = true;
-        b.firstChild.textContent = '✓';
-        n++; paintCount(); refreshButtons();
-      }
-    } }, h('span', { class: 'plus', 'aria-hidden': 'true', text: '+' }), h('span', { class: 'row-title', text: item.title }));
-    buttons.push(b);
-    return h('li', {}, b);
-  }));
+  const tabRow = tabs.length > 1 ? h('div', { class: 'pick-tabs', role: 'tablist', 'aria-label': 'Qué lista' }, tabs.map((t) => {
+    const b = h('button', { type: 'button', role: 'tab', class: 'chip toggle', 'aria-selected': String(t === current), 'aria-pressed': String(t === current), onclick: () => {
+      current = t;
+      for (const x of tabRow.children) { const on = x === b; x.setAttribute('aria-selected', String(on)); x.setAttribute('aria-pressed', String(on)); }
+      paint();
+    } }, t.label);
+    return b;
+  })) : null;
 
-  return openPanel('Mi lista de hoy', [
-    counter,
-    h('div', { class: 'inline' }, input, h('button', { type: 'button', class: 'opt pri', onclick: addText }, 'Agregar')),
-    candidates.length ? h('p', { class: 'f-label', text: 'De lo pendiente' }) : h('p', { class: 'why', text: 'No hay pendientes esperando. Escriba lo que hará hoy.' }),
-    list,
-  ]);
+  paint();
+  return openPanel(tabs.length > 1 ? 'Mi lista' : 'Mi lista de hoy', [tabRow, body].filter(Boolean));
 }

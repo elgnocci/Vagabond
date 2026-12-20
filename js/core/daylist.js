@@ -5,10 +5,13 @@ import { isActive } from './items.js';
 export const DAY_MAX = 5;
 export const DAY_MIN = 3;
 export const REMIND_AT = '08:00';
+export const NIGHT_AT = '21:00'; // aviso para dejar lista la de mañana
+export const PLAN_FROM = '18:00'; // desde esta hora se puede armar la lista de mañana
+export const DEFAULT_REMINDERS = { morning: true, night: true };
 const HISTORY_DAYS = 60;
 
 export function emptyDay(day) {
-  return { day, entries: [], doneIds: [], history: {}, remindedDay: null };
+  return { day, entries: [], doneIds: [], history: {}, remindedDay: null, next: null, nightRemindedDay: null };
 }
 
 const doneOn = (item, day) => [item?.doneAt, item?.lastDoneAt].some((iso) => iso && todayLocal(new Date(iso)) === day);
@@ -31,10 +34,15 @@ export function rollDay(list, items, today) {
   if (prev.entries.length) history[prev.day] = { done, size: prev.entries.length };
   const cutoff = addDays(today, -HISTORY_DAYS);
   for (const d of Object.keys(history)) if (d < cutoff) delete history[d];
-  const entries = prev.entries
-    .filter((e) => !prev.doneIds.includes(e.id) && byId.get(e.id) && isActive(byId.get(e.id)))
+  const alive = (id) => byId.get(id) && isActive(byId.get(id));
+  // Lo planeado la noche anterior va primero, en su orden; después lo que quedó pendiente.
+  // Un plan para un día que ya pasó se trata como pendiente. Puede pasar de 5: la lista pide quitar.
+  const planned = (prev.next?.entries ?? []).filter((e) => alive(e.id))
+    .map((e) => ({ id: e.id, carried: prev.next.day !== today }));
+  const carried = prev.entries
+    .filter((e) => !prev.doneIds.includes(e.id) && alive(e.id) && !planned.some((p) => p.id === e.id))
     .map((e) => ({ id: e.id, carried: true }));
-  return { day: today, entries, doneIds: [], history, remindedDay: prev.remindedDay ?? null };
+  return { day: today, entries: [...planned, ...carried], doneIds: [], history, remindedDay: prev.remindedDay ?? null, next: null, nightRemindedDay: prev.nightRemindedDay ?? null };
 }
 
 export function addToDay(list, id) {
@@ -84,9 +92,48 @@ export function streak(list, today, schedule = DEFAULT_SCHEDULE) {
   return count;
 }
 
-// Aviso de las 08:00: solo días hábiles, una vez, si la lista sigue vacía.
-export function needsReminder(list, now, schedule = DEFAULT_SCHEDULE) {
+// ---------- Lista de mañana (se arma desde las 18:00) ----------
+
+export const canPlanTomorrow = (now) => hhmmOf(now) >= PLAN_FROM;
+export const tomorrowOf = (list) => addDays(list.day, 1);
+export const nextEntries = (list) => (list.next?.day === tomorrowOf(list) ? list.next.entries : []);
+export const inNext = (list, id) => nextEntries(list).some((e) => e.id === id);
+
+// Pendientes de hoy que pasarán solos a mañana.
+export const pendingToday = (list) => list.entries.filter((e) => !list.doneIds.includes(e.id));
+
+export function addToNext(list, id) {
+  const entries = nextEntries(list);
+  if (entries.some((e) => e.id === id)) return { list, ok: true };
+  if (entries.length >= DAY_MAX) return { list, ok: false, full: true };
+  return { list: { ...list, next: { day: tomorrowOf(list), entries: [...entries, { id }] } }, ok: true };
+}
+
+export function removeFromNext(list, id) {
+  return { ...list, next: { day: tomorrowOf(list), entries: nextEntries(list).filter((e) => e.id !== id) } };
+}
+
+export function moveInNext(list, id, dir) {
+  const entries = [...nextEntries(list)];
+  const i = entries.findIndex((e) => e.id === id);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= entries.length) return list;
+  [entries[i], entries[j]] = [entries[j], entries[i]];
+  return { ...list, next: { day: tomorrowOf(list), entries } };
+}
+
+// ---------- Recordatorios (cada uno se puede apagar en Ajustes) ----------
+
+// Aviso de las 08:00: solo días hábiles, una vez, si la lista sigue vacía (si la armó anoche, no sale).
+export function needsReminder(list, now, schedule = DEFAULT_SCHEDULE, reminders = DEFAULT_REMINDERS) {
   const today = todayLocal(now);
-  return list.day === today && !list.entries.length && list.remindedDay !== today
+  return reminders.morning !== false && list.day === today && !list.entries.length && list.remindedDay !== today
     && isWorkDay(today, schedule) && hhmmOf(now) >= REMIND_AT;
+}
+
+// Aviso de las 21:00: si mañana es día hábil y todavía no planeó nada para mañana.
+export function needsNightReminder(list, now, schedule = DEFAULT_SCHEDULE, reminders = DEFAULT_REMINDERS) {
+  const today = todayLocal(now);
+  return reminders.night !== false && list.day === today && !nextEntries(list).length && list.nightRemindedDay !== today
+    && isWorkDay(addDays(today, 1), schedule) && hhmmOf(now) >= NIGHT_AT;
 }

@@ -370,3 +370,14 @@ textarea.f-input{resize:vertical}
 .t-day.empty{background:var(--cont);color:var(--on-cont)}
 .t-day.empty .k{color:var(--pri)}
 .t-day.empty .opt{background:var(--pri);color:var(--on-pri)}
+
+/* Etapa 1c+: lista de mañana */
+.pick-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.pick-tabs .chip{min-height:44px;font-size:15px;font-weight:600;justify-content:center}
+.planned{margin:4px 0 12px}
+.planned .row{display:flex;align-items:center;gap:10px;min-height:48px}
+.planned .order{flex-direction:row}
+.planned .order .mini{width:40px;height:40px}
+.t-day .tomorrow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid color-mix(in srgb,currentColor 20%,transparent)}
+.t-day .tomorrow .why{margin:0}
+.pick-body .inline{margin-bottom:12px}

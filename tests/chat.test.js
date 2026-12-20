@@ -43,3 +43,10 @@ test('cleanCites', () => {
   const a = item({});
   assert.deepEqual(cleanCites([a.id, 'x', a.id], [a]), [a.id]);
 });
+
+test('«mañana tengo…»: la acción manana se valida igual que hoy', () => {
+  const now = new Date(2026, 11, 21, 21, 0);
+  const items = [{ id: 'a', doneAt: null, archivedAt: null }];
+  const a = cleanChatAction({ kind: 'manana', ids: ['a', 'zz'], texts: [' Llamar al banco '] }, items, now);
+  assert.deepEqual(a, { kind: 'manana', ids: ['a'], texts: ['Llamar al banco'] });
+});

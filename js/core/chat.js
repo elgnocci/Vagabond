@@ -4,7 +4,7 @@ import { isActive, complete, archive, snooze } from './items.js';
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
-export const CHAT_KINDS = ['capturar', 'posponer', 'hecho', 'archivar', 'fecha', 'hoy', 'destacar', 'ninguna'];
+export const CHAT_KINDS = ['capturar', 'posponer', 'hecho', 'archivar', 'fecha', 'hoy', 'manana', 'destacar', 'ninguna'];
 const NONE = { kind: 'ninguna' };
 
 export function cleanChatAction(raw, items, now) {
@@ -15,12 +15,12 @@ export function cleanChatAction(raw, items, now) {
     const text = typeof raw.text === 'string' ? raw.text.trim().slice(0, 2000) : '';
     return text ? { kind: 'capturar', text } : NONE;
   }
-  if (raw.kind === 'hoy') {
-    // Para la lista del día: ítems existentes y cosas nuevas (que se anotan primero).
+  if (raw.kind === 'hoy' || raw.kind === 'manana') {
+    // Para la lista de hoy o la de mañana: ítems existentes y cosas nuevas (que se anotan primero).
     const known = new Set(items.filter(isActive).map((i) => i.id));
     const ids = [...new Set((Array.isArray(raw.ids) ? raw.ids : []).map(String))].filter((id) => known.has(id)).slice(0, 5);
     const texts = (Array.isArray(raw.texts) ? raw.texts : []).filter((t) => typeof t === 'string' && t.trim()).map((t) => t.trim().slice(0, 300)).slice(0, 5);
-    return ids.length || texts.length ? { kind: 'hoy', ids, texts } : NONE;
+    return ids.length || texts.length ? { kind: raw.kind, ids, texts } : NONE;
   }
   const item = items.find((i) => i.id === raw.id && isActive(i));
   if (!item) return NONE;

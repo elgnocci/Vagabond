@@ -32,7 +32,7 @@ function bubble(msg, itemsById, handlers) {
       h('button', { type: 'button', class: 'link', onclick: () => handlers.confirm(msg.id, false) }, 'No')));
   } else if (msg.openDay) {
     parts.push(h('div', { class: 'msg-actions' },
-      h('button', { type: 'button', class: 'link', onclick: () => handlers.openDay() }, 'Armar mi lista')));
+      h('button', { type: 'button', class: 'link', onclick: () => handlers.openDay(msg.openDay) }, msg.openDay === 'manana' ? 'Armar la de mañana' : 'Armar mi lista')));
   } else if (msg.suggest && msg.state === 'pending') {
     parts.push(h('div', { class: 'msg-actions' },
       h('button', { type: 'button', class: 'link', onclick: () => handlers.suggest(msg.id, true) }, 'Sí'),

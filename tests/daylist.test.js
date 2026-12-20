@@ -77,3 +77,61 @@ test('aviso de las 08:00: solo días hábiles, una vez y con la lista vacía', (
   assert.equal(needsReminder(add(mon, 'a'), new Date(2026, 11, 21, 9, 0)), false);
   assert.equal(needsReminder(emptyDay('2026-12-20'), new Date(2026, 11, 20, 9, 0)), false); // domingo
 });
+
+// ---------- Lista de mañana y recordatorios opcionales ----------
+import { addToNext, removeFromNext, moveInNext, nextEntries, inNext, canPlanTomorrow, needsNightReminder } from '../js/core/daylist.js';
+
+test('mañana: lo planeado entra primero y lo pendiente se suma después, sin repetir', () => {
+  let l = add(emptyDay('2026-12-21'), 'a', 'b');
+  l = markDayDone(l, 'a');
+  l = addToNext(l, 'x').list;
+  l = addToNext(l, 'b').list; // pendiente de hoy que también eligió para mañana
+  l = addToNext(l, 'y').list;
+  l = moveInNext(l, 'y', -1);
+  assert.deepEqual(nextEntries(l).map((e) => e.id), ['x', 'y', 'b']);
+  assert.ok(inNext(l, 'x'));
+  const items = ['a', 'b', 'x', 'y'].map((id) => item(id, id === 'a' ? { doneAt: '2026-12-21T12:00:00' } : {}));
+  const r = rollDay(l, items, '2026-12-22');
+  assert.deepEqual(r.entries.map((e) => [e.id, e.carried]), [['x', false], ['y', false], ['b', false]]);
+  assert.equal(r.next, null);
+  assert.deepEqual(r.history['2026-12-21'], { done: 1, size: 2 });
+});
+
+test('mañana: hasta 5 planeadas; con lo pendiente puede pasar de 5 y pide quitar', () => {
+  let l = add(emptyDay('2026-12-21'), 'p1', 'p2');
+  for (const id of ['a', 'b', 'c', 'd', 'e']) l = addToNext(l, id).list;
+  assert.equal(addToNext(l, 'f').ok, false);
+  l = removeFromNext(l, 'e');
+  assert.equal(nextEntries(l).length, 4);
+  const items = ['p1', 'p2', 'a', 'b', 'c', 'd'].map((id) => item(id));
+  const r = rollDay(l, items, '2026-12-22');
+  assert.deepEqual(r.entries.map((e) => e.id), ['a', 'b', 'c', 'd', 'p1', 'p2']);
+  assert.ok(isOverfull(r));
+});
+
+test('mañana: un plan de un día que pasó se trata como pendiente; lo hecho o archivado no entra', () => {
+  let l = addToNext(emptyDay('2026-12-21'), 'x').list;
+  l = addToNext(l, 'z').list;
+  const r = rollDay(l, [item('x'), item('z', { archivedAt: '2026-12-21T20:00:00' })], '2026-12-24');
+  assert.deepEqual(r.entries.map((e) => [e.id, e.carried]), [['x', true]]);
+});
+
+test('se planea mañana desde las 18:00', () => {
+  assert.equal(canPlanTomorrow(new Date(2026, 11, 21, 17, 59)), false);
+  assert.equal(canPlanTomorrow(new Date(2026, 11, 21, 18, 0)), true);
+});
+
+test('recordatorios: el de la noche sale si mañana es hábil y no hay plan; ambos se pueden apagar', () => {
+  const l = emptyDay('2026-12-21'); // lunes
+  const night = new Date(2026, 11, 21, 21, 5);
+  assert.equal(needsNightReminder(l, new Date(2026, 11, 21, 20, 59)), false);
+  assert.equal(needsNightReminder(l, night), true);
+  assert.equal(needsNightReminder(addToNext(l, 'x').list, night), false);
+  assert.equal(needsNightReminder({ ...l, nightRemindedDay: '2026-12-21' }, night), false);
+  assert.equal(needsNightReminder(l, night, undefined, { morning: true, night: false }), false);
+  const fri = emptyDay('2026-12-25'); // viernes: mañana sábado, no se avisa
+  assert.equal(needsNightReminder(fri, new Date(2026, 11, 25, 21, 30)), false);
+  const morning = new Date(2026, 11, 21, 8, 10);
+  assert.equal(needsReminder(l, morning), true);
+  assert.equal(needsReminder(l, morning, undefined, { morning: false, night: true }), false);
+});

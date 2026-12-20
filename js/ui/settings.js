@@ -3,6 +3,7 @@ import { h, toast } from './dom.js';
 import { openPanel } from './sheet.js';
 import { DEFAULT_SCHEDULE } from '../core/time.js';
 import { DEFAULT_LIMIT, usageLevel } from '../core/usage.js';
+import { DEFAULT_REMINDERS, REMIND_AT, NIGHT_AT, PLAN_FROM } from '../core/daylist.js';
 
 const DAY_NAMES = [[1, 'Lu'], [2, 'Ma'], [3, 'Mi'], [4, 'Ju'], [5, 'Vi'], [6, 'Sá'], [0, 'Do']];
 const HHMM = /^\d{2}:\d{2}$/;
@@ -89,6 +90,24 @@ export function openSettings({ profile, usage, now, containers, board, itemsById
       },
     }, label))));
 
+  // Recordatorios de la lista: los dos son opcionales.
+  const rem = { ...DEFAULT_REMINDERS, ...(profile.reminders ?? {}) };
+  const remBlock = h('div', { class: 'set-block' },
+    h('h3', { text: 'Recordatorios de la lista' }),
+    h('p', { class: 'why', text: `Desde las ${PLAN_FROM} puede armar la lista de mañana. Andy avisa en el chat solo en días laborales; apague los que no quiera.` }),
+    h('div', { class: 'chip-row' }, [
+      ['night', `Noche, ${NIGHT_AT}: armar la de mañana`],
+      ['morning', `Mañana, ${REMIND_AT}: si la lista está vacía`],
+    ].map(([key, label]) => h('button', {
+      type: 'button', class: 'chip toggle', 'aria-pressed': String(rem[key] !== false),
+      onclick: (e) => {
+        const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
+        e.currentTarget.setAttribute('aria-pressed', String(on));
+        rem[key] = on;
+        actions.saveReminders({ morning: rem.morning, night: rem.night });
+      },
+    }, label))));
+
   // Respaldo
   const backupBlock = h('div', { class: 'set-block' },
     h('h3', { text: 'Respaldo' }),
@@ -110,5 +129,5 @@ export function openSettings({ profile, usage, now, containers, board, itemsById
       }
     } }, 'Copiar respaldo'));
 
-  return openPanel('Ajustes', [usageBlock, scheduleForm, tilesBlock, contBlock, backupBlock]);
+  return openPanel('Ajustes', [usageBlock, scheduleForm, remBlock, tilesBlock, contBlock, backupBlock]);
 }

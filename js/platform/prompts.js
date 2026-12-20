@@ -63,6 +63,7 @@ export function chatPrompt({ message, history, candidates, today, weekday, image
     '{"kind":"posponer","id":"...","date":"YYYY-MM-DD","time":"HH:MM"|null}; {"kind":"hecho","id":"..."}; {"kind":"archivar","id":"..."};',
     '{"kind":"fecha","id":"...","date":"YYYY-MM-DD","time":"HH:MM"|null} para poner o cambiar la fecha de un ítem;',
     '{"kind":"hoy","ids":["..."],"texts":["..."]} si pide poner cosas en su lista de hoy (ids de ítems existentes y textos de cosas nuevas, en el orden de prioridad que diga; máximo 5 en total);',
+    '{"kind":"manana","ids":["..."],"texts":["..."]} igual, si pide dejar cosas en su lista de mañana;',
     '{"kind":"destacar","id":"...","on":true|false} para marcar o quitar la estrella ⭐ de un ítem; {"kind":"ninguna"} si es solo una pregunta o charla.',
     imageCount ? `El usuario adjuntó ${imageCount === 1 ? 'una imagen' : `${imageCount} imágenes`}: mírela${imageCount === 1 ? '' : 's'} y responda o actúe sobre ella${imageCount === 1 ? '' : 's'}. Si contiene algo para anotar, use "capturar" con un texto que describa lo útil.` : null,
     'Use solo ids de los ítems dados. En "cites" ponga los ids de los ítems en que se basa su respuesta.',

@@ -20,7 +20,7 @@ import { renderBoard, dueLabel } from './ui/board.js';
 import { openDetail } from './ui/detail.js';
 import { renderDayTile, openDayPicker } from './ui/daylist.js';
 import { renderLibrary } from './ui/library.js';
-import { emptyDay, rollDay, syncDone, addToDay, removeFromDay, moveInDay, markDayDone, inDay, streak, needsReminder, DAY_MAX } from './core/daylist.js';
+import { emptyDay, rollDay, syncDone, addToDay, removeFromDay, moveInDay, markDayDone, inDay, streak, needsReminder, needsNightReminder, addToNext, removeFromNext, moveInNext, nextEntries, inNext, pendingToday, canPlanTomorrow, DEFAULT_REMINDERS, DAY_MAX } from './core/daylist.js';
 import { correctionOf, addExample, libraryGroups, pickResurface, markSeen, nextSuggestion, mergeInto, shouldCloseWeek, weekSummary, weekText } from './core/extras.js';
 import { createAlerts } from './ui/alerts.js';
 import { renderAgenda } from './ui/agenda.js';
@@ -118,6 +118,7 @@ function paint() {
     streak: streak(day, today, schedule()),
     dueLabel: (i) => dueLabel(i, now),
     handlers: dayHandlers,
+    tomorrow: canPlanTomorrow(now) ? { count: nextEntries(day).filter((e) => items.has(e.id)).length } : null,
   });
   renderBoard($('board'), app.board, items, handlers, {
     now, moment, pinnedIds: pinnedIds(), notes, dayTile, dayHasItems,
@@ -179,7 +180,19 @@ function addItemToDay(id) {
   return true;
 }
 
-function dayCandidates() {
+const reminders = () => ({ ...DEFAULT_REMINDERS, ...(app.profile.reminders ?? {}) });
+
+function addItemToNext(id) {
+  const r = addToNext(currentDay(), id);
+  if (!r.ok) {
+    toast(`La lista de mañana ya tiene ${DAY_MAX}. Quite una primero.`);
+    return false;
+  }
+  setDay(r.list);
+  return true;
+}
+
+function dayCandidates({ tomorrow = false } = {}) {
   const now = new Date();
   const day = currentDay();
   const inputs = collectBoardInputs({ items: app.items, containers: app.containers, now, schedule: schedule(), pinnedIds: pinnedIds() });
@@ -187,23 +200,41 @@ function dayCandidates() {
   for (const i of app.items) {
     if (isActive(i) && i.status === 'clasificado' && (i.type === 'tarea' || i.type === 'recordatorio')) pool.set(i.id, i);
   }
-  return [...pool.values()].filter((i) => !inDay(day, i.id)).slice(0, 30);
+  // Para mañana no se ofrece lo pendiente de hoy: eso pasa solo.
+  const skip = (id) => (tomorrow ? inNext(day, id) || pendingToday(day).some((e) => e.id === id) : inDay(day, id));
+  return [...pool.values()].filter((i) => !skip(i.id)).slice(0, 30);
 }
 
-function openDayPanel() {
-  openDayPicker({
-    candidates: dayCandidates(),
-    count: currentDay().entries.length,
+// start: 'hoy' | 'manana'. Desde las 18:00 el panel trae las dos listas y abre en la de mañana.
+function openDayPanel(start = null) {
+  const now = new Date();
+  const newItem = async (text) => (await capture({ kind: 'texto', text, quiet: true, soon: true })) ?? null;
+  const tabs = [{
+    key: 'hoy', label: 'Hoy', newHint: 'Algo nuevo para hoy', empty: 'No hay pendientes esperando. Escriba lo que hará hoy.',
+    count: () => currentDay().entries.length,
+    candidates: () => dayCandidates(),
     onAdd: async (id) => addItemToDay(id),
-    onAddText: async (text) => {
-      const item = await capture({ kind: 'texto', text, quiet: true, soon: true });
-      return item ? addItemToDay(item.id) : false;
-    },
-  });
+    onAddText: async (text) => { const item = await newItem(text); return item ? addItemToDay(item.id) : false; },
+  }];
+  if (canPlanTomorrow(now)) {
+    tabs.push({
+      key: 'manana', label: 'Mañana', newHint: 'Algo para mañana', empty: 'No hay más pendientes. Escriba lo que hará mañana.',
+      count: () => nextEntries(currentDay()).length,
+      pendingCount: pendingToday(currentDay()).length,
+      planned: () => nextEntries(currentDay()).map((e) => find(e.id)).filter(Boolean).map((i) => ({ id: i.id, title: i.title || i.original?.text || 'Sin título' })),
+      candidates: () => dayCandidates({ tomorrow: true }),
+      onAdd: async (id) => addItemToNext(id),
+      onAddText: async (text) => { const item = await newItem(text); return item ? addItemToNext(item.id) : false; },
+      onMove: (id, dir) => setDay(moveInNext(currentDay(), id, dir)),
+      onRemove: (id) => setDay(removeFromNext(currentDay(), id)),
+    });
+  }
+  openDayPicker({ tabs, start: start ?? (tabs.length > 1 ? 'manana' : 'hoy') });
 }
 
 const dayHandlers = {
-  add: () => openDayPanel(),
+  add: () => openDayPanel('hoy'),
+  plan: () => openDayPanel('manana'),
   open: (id) => openItem(id),
   done: (id) => handlers.done(id),
   move: (id, dir) => setDay(moveInDay(currentDay(), id, dir)),
@@ -704,10 +735,15 @@ async function andyChecks() {
   const now = new Date();
   const today = todayLocal(now);
   const day = currentDay();
-  if (needsReminder(day, now, schedule())) {
+  if (needsReminder(day, now, schedule(), reminders())) {
     setDay({ ...day, remindedDay: today });
-    await addMsg({ from: 'andy', text: 'Son más de las 8. ¿Armamos su lista de hoy? Hasta 5 cosas, en orden; con 3 el día está cumplido.', openDay: true });
-    if (app.tab !== 'andy') toast('¿Armamos su lista de hoy?', { action: { label: 'Armar', onClick: openDayPanel } });
+    await addMsg({ from: 'andy', text: 'Son más de las 8. ¿Armamos su lista de hoy? Hasta 5 cosas, en orden; con 3 el día está cumplido.', openDay: 'hoy' });
+    if (app.tab !== 'andy') toast('¿Armamos su lista de hoy?', { action: { label: 'Armar', onClick: () => openDayPanel('hoy') } });
+  }
+  if (needsNightReminder(currentDay(), now, schedule(), reminders())) {
+    setDay({ ...currentDay(), nightRemindedDay: today });
+    await addMsg({ from: 'andy', text: '¿Dejamos lista la de mañana? Hasta 5 cosas, en orden. Lo que quede pendiente de hoy se suma solo.', openDay: 'manana' });
+    if (app.tab !== 'andy') toast('¿Dejamos lista la de mañana?', { action: { label: 'Armar', onClick: () => openDayPanel('manana') } });
   }
   if (shouldCloseWeek(now, momentOfDay(now, schedule()), app.profile.lastWeekClose)) {
     await saveProfile({ lastWeekClose: today });
@@ -784,6 +820,10 @@ function openSettingsPanel() {
         await saveProfile({ hiddenTiles: hidden });
         paint();
       },
+      async saveReminders(next) {
+        await saveProfile({ reminders: next });
+        toast(next.morning || next.night ? 'Recordatorios guardados.' : 'Listo: Andy no le recordará la lista.');
+      },
       backupText: () => JSON.stringify({
         app: 'Andy', exportedAt: new Date().toISOString(),
         items: app.items, containers: app.containers, dayList: app.dayList, profile: app.profile, chat: app.chat,
@@ -831,7 +871,7 @@ function openRevisar() {
 const chatId = () => globalThis.crypto?.randomUUID?.() ?? `m-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 const chatHandlers = {
   cite: (id) => openItem(id),
-  openDay: () => openDayPanel(),
+  openDay: (which) => openDayPanel(which === 'manana' && canPlanTomorrow(new Date()) ? 'manana' : 'hoy'),
   async suggest(msgId, yes) {
     const msg = app.chat.find((m) => m.id === msgId);
     const s = msg?.suggest;
@@ -974,7 +1014,7 @@ async function sendChat({ kind, text, images = [] }) {
     // Solo fotos y Andy no anotó nada: igual se guardan, para no perderlas.
     await capture({ kind, text: '', imageUrls, quiet: true });
   }
-  if (action.kind === 'hoy') return chatToDay(action, res.reply, kind);
+  if (action.kind === 'hoy' || action.kind === 'manana') return chatToDay(action, res.reply, kind);
   if (action.kind === 'ninguna') return addMsg({ from: 'andy', text: res.reply, cites });
   const item = find(action.id);
   if (needsConfirm(action, item)) {
@@ -985,24 +1025,27 @@ async function sendChat({ kind, text, images = [] }) {
   paint();
 }
 
-// «Hoy tengo que…»: lo existente entra a la lista; lo nuevo se anota y entra. Máximo 5.
+// «Hoy tengo que…» / «Mañana tengo que…»: lo existente entra a la lista; lo nuevo se anota y entra. Máximo 5.
 async function chatToDay(action, reply, kind) {
+  const tomorrow = action.kind === 'manana';
+  const put = tomorrow ? addToNext : addToDay;
+  const size = (d) => (tomorrow ? nextEntries(d) : d.entries).length;
   let day = currentDay();
   const added = [];
   let left = 0;
   for (const id of action.ids) {
-    const r = addToDay(day, id);
+    const r = put(day, id);
     if (r.ok) { day = r.list; added.push(id); } else left++;
   }
   for (const text of action.texts) {
-    if (day.entries.length >= DAY_MAX) { left++; continue; }
+    if (size(day) >= DAY_MAX) { left++; continue; }
     const item = await capture({ kind, text, quiet: true, soon: true });
     if (!item) continue;
-    day = addToDay(day, item.id).list;
+    day = put(day, item.id).list;
     added.push(item.id);
   }
   setDay(day);
-  const extra = left ? ` Su lista ya tenía ${DAY_MAX}: ${left === 1 ? 'una quedó' : `${left} quedaron`} fuera.` : '';
+  const extra = left ? ` Su lista de ${tomorrow ? 'mañana' : 'hoy'} ya tenía ${DAY_MAX}: ${left === 1 ? 'una quedó' : `${left} quedaron`} fuera.` : '';
   return addMsg({ from: 'andy', text: `${reply}${extra}`, cites: added.slice(0, 4) });
 }
 
@@ -1028,7 +1071,7 @@ readCache();
 loadQueue();
 showTab();
 renderSuggestions($('suggestions'), (t) => {
-  if (t === 'Armar mi lista de hoy') return openDayPanel();
+  if (t === 'Armar mi lista de hoy') return openDayPanel('hoy');
   sendChat({ kind: 'texto', text: t }).catch(() => toast('No pude enviar eso.'));
 });
 mountCapture($('bar'), {
