@@ -1,0 +1,8 @@
+# Archivos que genera el verificador del widget
+.new
+.rounds.json
+kept/
+*.svg
+index.html
+preview.json
+start.js
