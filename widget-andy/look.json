@@ -1,0 +1,15 @@
+{
+  "level": 3,
+  "use": "personal",
+  "core": "Mi lista de hoy: hasta 5 cosas en orden, cuáles están hechas, cuántas de 3 mínimo, racha de días; si no hay lista, lo principal de hoy. Un botón para abrir Andy.",
+  "asked": "estilo bento de la app Andy, morado y crema",
+  "theme": null,
+  "manner": null,
+  "build": "digest",
+  "ideas": [
+    {"name": "Tres de cinco", "body": "list: cabecera con el avance y una barra de 5 tramos con marca en el 3, luego las filas numeradas", "move": "level", "holds": "la barra muestra hechas de 5 y la meta de 3; las filas dicen qué falta", "own": true, "ground": "#5B4BA6 #E9DDFF #F4E5C8 · noche #2E2550 #3A3160", "rows": "número en disco, título, hecha tachada con check", "fit": 5, "calm": false},
+    {"name": "Fichas del día", "body": "keys: 5 casillas cuadradas, llenas las hechas, la 3 con borde de meta, debajo la siguiente cosa", "move": "keys", "holds": "cada casilla es una cosa de la lista", "own": true, "ground": "#5B4BA6 #E9DDFF #F4E5C8 · noche #2E2550 #3A3160", "rows": "solo la próxima cosa en grande", "fit": 3, "calm": false},
+    {"name": "Hueso de racha", "body": "count: la racha como número grande con un hueso plano al lado, la lista debajo", "move": "symbol", "holds": "el número es la racha; la lista debajo", "own": true, "ground": "#F4E5C8 #5B4BA6 · noche #3A3022 #E6CFA6", "rows": "título y estado", "fit": 2, "calm": false},
+    {"name": "Solo texto", "body": "list: «2 de 3» en grande y las filas", "move": "digits", "holds": "el número es lo hecho contra el mínimo", "own": true, "ground": "#5B4BA6 #E9DDFF · noche #2E2550", "rows": "título y estado", "fit": 4, "calm": true}
+  ]
+}

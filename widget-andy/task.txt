@@ -1,0 +1,7 @@
+Read the app Andy (private artifact, slug a200e324-2d36-4659-9f86-e25f8fb34c22) with claude-artifacts, read only: db_get settings/daylist, db_list items (all pages), db_get settings/profile (schedule.workDays, default [1,2,3,4,5]). Today: date in America/Santiago.
+List: if daylist.day is today, rows are its entries in order; done if its id is in doneIds or its item's doneAt or lastDoneAt is today. If daylist.day is earlier, rows are its entries not in doneIds whose item has no doneAt and no archivedAt, not done, note starting "De ayer". mode lista, done = done rows, total = rows.
+No rows: mode principal, done 0, total 0, rows up to 3 active items (no doneAt or archivedAt, status clasificado, type tarea or recordatorio): overdue, due today, importante, nearest due, oldest. None: mode vacio, rows [].
+Row title: the item's title, said again in 20 characters or fewer, whole words, same meaning. Note, 16 characters at most: due date from the calendar ("Vence hoy", "Venció ayer", "Vence jue 24 dic"), else its area, else "Sin fecha".
+streak: from yesterday back through daylist.history (date -> {done}): done 3+ adds 1; a lower or missing non-work day is skipped; any other day stops. Add 1 if today has 3 done.
+week: Monday to Sunday of this week: true if 3+ done, false for a past work day below 3, else null.
+day: today as YYYY-MM-DD. All text in Spanish.
