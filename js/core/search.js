@@ -11,12 +11,12 @@ export function tokens(s) {
 
 const stem = (w) => w.slice(0, Math.min(5, w.length));
 
-export function searchItems(items, query, { limit = 15 } = {}) {
+export function searchItems(items, query, { limit = 15, includeArchived = false } = {}) {
   const q = [...new Set(tokens(query).map(stem))];
   if (!q.length) return [];
   const scored = [];
   for (const item of items) {
-    if (item.archivedAt) continue;
+    if (item.archivedAt && !includeArchived) continue;
     const fields = [
       [3, item.title],
       [2, [item.area, item.project, ...(item.tags ?? [])].join(' ')],

@@ -94,3 +94,31 @@ test('chatTurn devuelve respuesta, acción y citas; sin reply es null', async ()
   assert.equal(sample.calls[0].opts.modelTier, 'default');
   assert.equal(await createAi({ sample: fakeSample(() => ({ action: {} })) }).chatTurn({ message: 'x', today: '2026-12-16' }), null);
 });
+
+test('chatTurn manda hasta 3 fotos y las nombra en el texto', async () => {
+  const sample = fakeSample(() => ({ reply: 'Veo una boleta.', action: { kind: 'ninguna' }, cites: [] }));
+  const ai = createAi({ sample });
+  await ai.chatTurn({ message: '¿qué es esto?', today: '2026-12-21', images: ['a', 'b', 'c', 'd'] });
+  assert.equal(sample.calls[0].opts.images.length, 3);
+  assert.match(sample.calls[0].input, /adjuntó 3 imágenes/);
+  await ai.chatTurn({ message: 'hola', today: '2026-12-21' });
+  assert.equal(sample.calls[1].opts.images, undefined);
+});
+
+test('classifyBatch lee todas las fotos de una captura y usa las correcciones', async () => {
+  const sample = fakeSample(echoIds);
+  const ai = createAi({ sample, loadImage: async (u) => `blob:${u}` });
+  await ai.classifyBatch([{ id: 'c1', original: { kind: 'foto', text: '', imageUrl: '/_blob/1', imageUrls: ['/_blob/1', '/_blob/2'] } }],
+    { ...ctx, examples: [{ texto: 'pan', correcto: { tipo: 'tarea' } }] });
+  assert.deepEqual(sample.calls[0].opts.images, ['blob:/_blob/1', 'blob:/_blob/2']);
+  assert.match(sample.calls[0].input, /correcciones/);
+  assert.match(sample.calls[0].input, /imagen 1, imagen 2/);
+});
+
+test('composeBoard devuelve el mensaje del momento', async () => {
+  const sample = fakeSample(() => ({ greeting: 'Hola', message: 'Hoy el foco es el informe.', cards: [] }));
+  const now = new Date(2026, 11, 21, 8);
+  const out = await createAi({ sample }).composeBoard({ ...collectBoardInputs({ items: [], now }), dayList: [{ id: 'a', title: 'x', hecho: false }] });
+  assert.equal(out.message, 'Hoy el foco es el informe.');
+  assert.match(sample.calls[0].input, /lista_del_dia/);
+});

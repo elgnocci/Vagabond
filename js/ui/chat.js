@@ -3,7 +3,7 @@ import { h } from './dom.js';
 
 const TYPE = { tarea: 'Tarea', idea: 'Idea', nota: 'Nota', evento: 'Evento', recordatorio: 'Recordatorio' };
 const SHORT = new Intl.DateTimeFormat('es-CL', { day: 'numeric', month: 'short' });
-export const SUGGESTIONS = ['¿Qué tengo hoy?', 'Resumen de la semana', 'Ideas sueltas'];
+export const SUGGESTIONS = ['¿Qué tengo hoy?', 'Armar mi lista de hoy', 'Resumen de la semana', 'Ideas sueltas'];
 
 const titleOf = (item) => item.title || item.original?.text || 'Sin título';
 
@@ -15,8 +15,9 @@ function citeLabel(item) {
 
 function bubble(msg, itemsById, handlers) {
   if (msg.from === 'me') {
+    const urls = (msg.imageUrls ?? (msg.imageUrl ? [msg.imageUrl] : [])).filter((u) => typeof u === 'string' && (u.startsWith('/_blob/') || u.startsWith('https://')));
     return h('div', { class: 'msg from-me' },
-      msg.imageUrl ? h('img', { src: msg.imageUrl.startsWith('/_blob/') || msg.imageUrl.startsWith('https://') ? msg.imageUrl : '', alt: 'Foto enviada', class: 'msg-img' }) : null,
+      urls.length ? h('div', { class: `msg-imgs n${urls.length}` }, urls.map((src, n) => h('img', { src, alt: `Foto enviada ${n + 1}`, class: 'msg-img' }))) : null,
       msg.text ? h('p', { text: msg.text }) : null);
   }
   const parts = [h('p', { text: msg.text })];
@@ -29,6 +30,15 @@ function bubble(msg, itemsById, handlers) {
     parts.push(h('div', { class: 'msg-actions' },
       h('button', { type: 'button', class: 'link', onclick: () => handlers.confirm(msg.id, true) }, 'Sí, cambiar'),
       h('button', { type: 'button', class: 'link', onclick: () => handlers.confirm(msg.id, false) }, 'No')));
+  } else if (msg.openDay) {
+    parts.push(h('div', { class: 'msg-actions' },
+      h('button', { type: 'button', class: 'link', onclick: () => handlers.openDay() }, 'Armar mi lista')));
+  } else if (msg.suggest && msg.state === 'pending') {
+    parts.push(h('div', { class: 'msg-actions' },
+      h('button', { type: 'button', class: 'link', onclick: () => handlers.suggest(msg.id, true) }, 'Sí'),
+      h('button', { type: 'button', class: 'link', onclick: () => handlers.suggest(msg.id, false) }, 'Ahora no')));
+  } else if (msg.suggest && msg.state === 'declined') {
+    parts.push(h('p', { class: 'msg-note', text: 'Lo dejamos así.' }));
   } else if (msg.undo && msg.state === 'done') {
     parts.push(h('div', { class: 'msg-actions' },
       h('button', { type: 'button', class: 'link', onclick: () => handlers.undo(msg.id) }, 'Deshacer')));

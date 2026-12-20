@@ -22,12 +22,15 @@ export function createAi({ sample, getUsageLevel = () => 'normal', onCall = () =
     const captures = [];
     for (const c of chunk) {
       const entry = { id: c.id, kind: c.original?.kind, text: c.original?.text ?? '' };
-      if (c.original?.imageUrl && loadImage) {
+      const urls = (c.original?.imageUrls?.length ? c.original.imageUrls : [c.original?.imageUrl]).filter(Boolean).slice(0, 3);
+      const names = [];
+      for (const url of loadImage ? urls : []) {
         try {
-          images.push(await loadImage(c.original.imageUrl));
-          entry.image = `imagen ${images.length}`;
+          images.push(await loadImage(url));
+          names.push(`imagen ${images.length}`);
         } catch { /* sin imagen: se clasifica solo el texto */ }
       }
+      if (names.length) entry.image = names.join(', ');
       captures.push(entry);
     }
     const out = await ask(classifyPrompt(captures, context), 'clasificar', images.length ? { images } : {});
@@ -60,14 +63,19 @@ export function createAi({ sample, getUsageLevel = () => 'normal', onCall = () =
         por_revisar: inputs.revisar.map(brief),
         proyectos: inputs.projects.map(({ name, nextStep, itemIds }) => ({ name, nextStep, itemIds })),
       };
+      if (inputs.dayList) data.lista_del_dia = inputs.dayList;
       const out = await ask(boardPrompt(data, profileNotes), 'tablero');
       if (!Array.isArray(out?.cards)) return null;
-      return { greeting: typeof out.greeting === 'string' ? out.greeting : '', cards: out.cards };
+      const message = typeof out.message === 'string' ? out.message.trim().slice(0, 300) : '';
+      return { greeting: typeof out.greeting === 'string' ? out.greeting : '', cards: out.cards, message };
     },
 
     // Un turno de chat. candidates: ítems relevantes (búsqueda local + recientes), ya resumidos.
-    async chatTurn({ message, history = [], candidates = [], today, weekday = '' }) {
-      const out = await ask(chatPrompt({ message, history: history.slice(-8), candidates: candidates.slice(0, 25), today, weekday }), 'chat', { cache: false });
+    // images: fotos que el usuario adjuntó (Blob), hasta 3. dayList: cómo va la lista del día.
+    async chatTurn({ message, history = [], candidates = [], today, weekday = '', images = [], dayList = null }) {
+      const imgs = images.slice(0, 3);
+      const prompt = chatPrompt({ message, history: history.slice(-8), candidates: candidates.slice(0, 25), today, weekday, imageCount: imgs.length, dayList });
+      const out = await ask(prompt, 'chat', imgs.length ? { cache: false, images: imgs } : { cache: false });
       if (typeof out?.reply !== 'string' || !out.reply.trim()) return null;
       return { reply: out.reply.trim().slice(0, 800), action: out.action ?? { kind: 'ninguna' }, cites: Array.isArray(out.cites) ? out.cites : [] };
     },

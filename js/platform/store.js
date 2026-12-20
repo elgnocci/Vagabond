@@ -35,6 +35,8 @@ export function createStore(db) {
     saveUsage: (u) => db.doc('settings/usage').set(u),
     getBoard: () => readDoc('settings/board'),
     saveBoard: (b) => db.doc('settings/board').set(b),
+    getDay: () => readDoc('settings/daylist'),
+    saveDay: (d) => db.doc('settings/daylist').set(d),
     watchContainers: (cb) => watch('containers', cb),
     async getChat() {
       const snap = await db.collection('chat').get();

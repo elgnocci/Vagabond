@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Andy</title>
-<meta name="claude:search" content="Andy es un segundo cerebro personal con un perro mayordomo ilustrado como mascota. Tiene un tablero estilo bento con lo principal del día, contadores y próximos compromisos, un chat para anotar, preguntar y pedir cambios, y una agenda semanal. Se parece a una app Android de tareas con asistente.">
+<meta name="claude:search" content="Andy es un segundo cerebro personal con un perro mayordomo ilustrado como mascota. Tiene un tablero estilo bento con lo principal del día, contadores y próximos compromisos, un chat para anotar, preguntar y pedir cambios, una agenda semanal, una lista diaria de hasta 5 prioridades y una biblioteca con búsqueda. Se parece a una app Android de tareas con asistente.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,400;8..144,500;8..144,600;8..144,700&display=swap" rel="stylesheet">
@@ -32,12 +32,18 @@
     <h1 class="view-title">Agenda</h1>
     <div id="agenda" class="agenda"></div>
   </section>
+
+  <section id="view-biblioteca" class="view" aria-label="Biblioteca" hidden>
+    <h1 class="view-title">Biblioteca</h1>
+    <div id="biblioteca" class="library"></div>
+  </section>
 </main>
 
 <nav class="tabs" aria-label="Secciones">
   <a href="#tablero" data-tab="tablero"><span class="pill"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="10" rx="2"/><rect x="13" y="3" width="8" height="6" rx="2"/><rect x="13" y="11" width="8" height="10" rx="2"/><rect x="3" y="15" width="8" height="6" rx="2"/></svg></span>Tablero</a>
   <a href="#andy" data-tab="andy"><span class="pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></span>Andy</a>
   <a href="#agenda" data-tab="agenda"><span class="pill"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>Agenda</a>
+  <a href="#biblioteca" data-tab="biblioteca"><span class="pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4v16H5zM10 4h4v16h-4zM15.5 5l3.6-1 3 15.4-3.6 1z"/></svg></span>Biblioteca</a>
 </nav>
 <script type="module" src="js/main.js"></script>
 </body>

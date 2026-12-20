@@ -1,12 +1,12 @@
-// Ajustes: horario, uso del mes y tope, áreas y proyectos, y maquetas del widget y la notificación fija.
+// Ajustes: uso del mes y tope, horario, mosaicos visibles, áreas y proyectos, y respaldo.
 import { h, toast } from './dom.js';
 import { openPanel } from './sheet.js';
-import { renderAndy } from './andy.js';
 import { DEFAULT_SCHEDULE } from '../core/time.js';
 import { DEFAULT_LIMIT, usageLevel } from '../core/usage.js';
 
 const DAY_NAMES = [[1, 'Lu'], [2, 'Ma'], [3, 'Mi'], [4, 'Ju'], [5, 'Vi'], [6, 'Sá'], [0, 'Do']];
 const HHMM = /^\d{2}:\d{2}$/;
+export const TILES = [['proximo', 'Próximo'], ['contadores', 'Contadores'], ['resurge', 'Resurge'], ['recordatorios', 'Recordatorios'], ['agenda', 'Agenda'], ['proyecto', 'Proyecto']];
 
 export function topThree(board, itemsById) {
   const card = board?.cards.find((c) => c.kind === 'principal');
@@ -74,23 +74,41 @@ export function openSettings({ profile, usage, now, containers, board, itemsById
     h('button', { type: 'button', class: 'opt wide', onclick: () => actions.redoInterview() }, 'Volver a conversar con Andy'),
   );
 
-  // Maquetas
-  const top = topThree(board, itemsById);
-  const mini = h('div', { class: 'andy wmini' });
-  renderAndy(mini, 'contento');
-  const lines = top.length ? top.map((i, n) => h('li', { text: `${n + 1}. ${i.title}` })) : [h('li', { text: 'Nada urgente. Día tranquilo.' })];
-  const widget = h('div', { class: 'widget' }, mini, h('div', {}, h('p', { class: 'w-title', text: 'Lo principal hoy' }), h('ol', {}, lines)));
-  const notif = h('div', { class: 'notif' },
-    h('p', { class: 'n-app', text: 'Andy · ahora' }),
-    h('p', { class: 'n-title', text: 'Lo principal hoy' }),
-    h('p', { class: 'n-body', text: top.length ? top.map((i) => i.title).join(' · ') : 'Nada urgente por hoy.' }),
-    h('div', { class: 'n-actions' }, h('span', { text: 'Hecho el 1' }), h('span', { text: 'Abrir' })),
-  );
-  const mockBlock = h('div', { class: 'set-block' },
-    h('h3', { text: 'Widget y notificación fija' }),
-    h('p', { class: 'why', text: 'Así se verán en el teléfono cuando Andy sea app nativa. Aquí solo son una vista previa.' }),
-    widget, notif,
-  );
+  // Mosaicos del tablero
+  const hidden = new Set(profile.hiddenTiles ?? []);
+  const tilesBlock = h('div', { class: 'set-block' },
+    h('h3', { text: 'Mosaicos del tablero' }),
+    h('p', { class: 'why', text: 'Apague los que no use. Andy, la fecha, su lista y lo principal siempre se muestran.' }),
+    h('div', { class: 'chip-row' }, TILES.map(([key, label]) => h('button', {
+      type: 'button', class: 'chip toggle', 'aria-pressed': String(!hidden.has(key)),
+      onclick: (e) => {
+        const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
+        e.currentTarget.setAttribute('aria-pressed', String(on));
+        if (on) hidden.delete(key); else hidden.add(key);
+        actions.saveTiles([...hidden]);
+      },
+    }, label))));
 
-  return openPanel('Ajustes', [usageBlock, scheduleForm, contBlock, mockBlock]);
+  // Respaldo
+  const backupBlock = h('div', { class: 'set-block' },
+    h('h3', { text: 'Respaldo' }),
+    h('p', { class: 'why', text: 'Copia todo (capturas, áreas, proyectos, su lista y el chat) como texto. Péguelo donde quiera guardarlo.' }),
+    h('button', { type: 'button', class: 'opt wide', onclick: async (e) => {
+      const text = actions.backupText();
+      const box = e.currentTarget.parentElement;
+      try {
+        await navigator.clipboard.writeText(text);
+        toast('Respaldo copiado. Péguelo en una nota o un correo.');
+      } catch {
+        // Si el portapapeles está bloqueado, se muestra el texto para copiarlo a mano.
+        box.querySelector('textarea')?.remove();
+        const area = h('textarea', { class: 'f-input', rows: '6', readonly: true, 'aria-label': 'Respaldo' });
+        area.value = text;
+        box.append(area);
+        area.select();
+        toast('Seleccioné el respaldo: cópielo con el menú del teléfono.');
+      }
+    } }, 'Copiar respaldo'));
+
+  return openPanel('Ajustes', [usageBlock, scheduleForm, tilesBlock, contBlock, backupBlock]);
 }

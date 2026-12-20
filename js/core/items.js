@@ -10,11 +10,12 @@ const CONFIDENCE_MIN = 0.6;
 const uid = () =>
   globalThis.crypto?.randomUUID?.() ?? `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
-export function newCapture({ kind, text = '', imageUrl = null }, now) {
+export function newCapture({ kind, text = '', imageUrl = null, imageUrls = null }, now) {
+  const urls = (imageUrls ?? (imageUrl ? [imageUrl] : [])).slice(0, 3);
   return {
     id: uid(),
     createdAt: now.toISOString(),
-    original: { kind, text, imageUrl },
+    original: { kind, text, imageUrl: urls[0] ?? null, imageUrls: urls },
     status: 'pendiente',
     type: null,
     title: null,
@@ -32,6 +33,7 @@ export function newCapture({ kind, text = '', imageUrl = null }, now) {
     snoozedUntil: null,
     archivedAt: null,
     pinned: false,
+    starred: false,
   };
 }
 
@@ -73,7 +75,7 @@ export function applyClassification(item, result) {
   if (pieces.length === 1) return [fromPiece(item, pieces[0])];
   const backup = { ...item, status: 'clasificado', type: 'nota', title: 'Dictado original', summary: item.original.text.slice(0, 400) };
   const children = pieces.map((p) => {
-    const child = { ...item, id: uid(), parentId: item.id, original: { kind: item.original.kind, text: '', imageUrl: item.original.imageUrl } };
+    const child = { ...item, id: uid(), parentId: item.id, original: { kind: item.original.kind, text: '', imageUrl: item.original.imageUrl, imageUrls: item.original.imageUrls ?? [] } };
     return fromPiece(child, p);
   });
   return [backup, ...children];

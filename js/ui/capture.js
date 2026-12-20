@@ -1,5 +1,5 @@
-// Barra de entrada única: escribir, dictar o mandar una foto.
-import { h } from './dom.js';
+// Barra de entrada única: escribir, dictar o adjuntar hasta 3 fotos (galería o cámara) con texto opcional.
+import { h, toast } from './dom.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 function icon(paths) {
@@ -15,17 +15,33 @@ function icon(paths) {
 }
 const MIC = ['M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z', 'M5 11a7 7 0 0 0 14 0', 'M12 18v3'];
 const SEND = ['M5 12h13', 'M12 5l7 7-7 7'];
-const CAM = ['M4 8h3l2-3h6l2 3h3v11H4z', 'M12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z'];
+const CLIP = ['M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L9.7 17.2a1.7 1.7 0 0 1-2.4-2.4L15 7'];
+export const MAX_PHOTOS = 3;
 
 export function mountCapture(el, { onSubmit, voice, photo = true, id = 'capture', placeholder = 'Anote algo para Andy', label: labelText = 'Capturar o preguntar a Andy' }) {
   let base = ''; // texto escrito antes de dictar
   const input = h('input', { id, type: 'text', enterkeyhint: 'send', autocomplete: 'off', placeholder });
   const label = h('label', { for: id, class: 'sr', text: labelText });
-  const file = h('input', { id: `${id}-photo`, type: 'file', accept: 'image/*', capture: 'environment', class: 'sr', tabindex: '-1' });
-  const photoBtn = photo ? h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Foto', onclick: () => file.click() }, icon(CAM)) : null;
+  // Sin «capture»: así Android ofrece galería y cámara.
+  const file = h('input', { id: `${id}-photo`, type: 'file', accept: 'image/*', multiple: true, class: 'sr', tabindex: '-1' });
+  const photoBtn = photo ? h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Adjuntar fotos', onclick: () => file.click() }, icon(CLIP)) : null;
   const action = h('button', { type: 'button', class: 'main-btn', 'aria-label': 'Dictar' });
+  let photos = []; // [{blob, url}]
+  const strip = h('div', { class: 'thumbs pending', hidden: true });
+  const paintStrip = () => {
+    strip.hidden = !photos.length;
+    strip.replaceChildren(...photos.map((p, n) => h('div', { class: 'thumb' },
+      h('img', { src: p.url, alt: `Foto ${n + 1}` }),
+      h('button', { type: 'button', class: 'thumb-x', 'aria-label': `Quitar foto ${n + 1}`, onclick: () => {
+        URL.revokeObjectURL(p.url);
+        photos = photos.filter((x) => x !== p);
+        paintStrip();
+        refresh();
+      } }, '✕'))));
+    if (photoBtn) photoBtn.disabled = photos.length >= MAX_PHOTOS;
+  };
 
-  const hasText = () => input.value.trim().length > 0;
+  const hasText = () => input.value.trim().length > 0 || photos.length > 0;
   const refresh = () => {
     const sending = hasText() && !voice.listening;
     const mode = sending ? 'send' : voice.available ? 'mic' : 'send';
@@ -40,11 +56,15 @@ export function mountCapture(el, { onSubmit, voice, photo = true, id = 'capture'
 
   const submit = (kind) => {
     const text = input.value.trim();
-    if (!text) return;
+    if (!text && !photos.length) return;
+    const images = photos.map((p) => p.blob);
+    for (const p of photos) URL.revokeObjectURL(p.url);
+    photos = [];
+    paintStrip();
     input.value = '';
     base = '';
     refresh();
-    onSubmit({ kind, text });
+    onSubmit(images.length ? { kind: 'foto', text, images } : { kind, text });
   };
 
   let spoke = false;
@@ -78,16 +98,17 @@ export function mountCapture(el, { onSubmit, voice, photo = true, id = 'capture'
     }
   });
   file.addEventListener('change', () => {
-    const blob = file.files?.[0];
+    const picked = [...(file.files ?? [])].filter((f) => f.type.startsWith('image/'));
     file.value = '';
-    if (!blob) return;
-    const text = input.value.trim();
-    input.value = '';
+    const room = MAX_PHOTOS - photos.length;
+    if (picked.length > room) toast(`Hasta ${MAX_PHOTOS} fotos por mensaje.`);
+    photos = [...photos, ...picked.slice(0, Math.max(0, room)).map((blob) => ({ blob, url: URL.createObjectURL(blob) }))];
+    paintStrip();
     refresh();
-    onSubmit({ kind: 'foto', text, imageBlob: blob });
+    input.focus();
   });
 
-  el.replaceChildren(h('div', { class: 'capture' }, label, input, photo ? file : null, photoBtn, action));
+  el.replaceChildren(strip, h('div', { class: 'capture' }, label, input, photo ? file : null, photoBtn, action));
   refresh();
   return { refresh, focus: () => input.focus(), setDisabled: (v) => { input.disabled = v; action.disabled = v || action.disabled; if (!v) refresh(); } };
 }

@@ -194,7 +194,8 @@ export function validateAiBoard(ai, inputs) {
   }
 
   const greeting = typeof ai.greeting === 'string' && ai.greeting.trim() ? ai.greeting.trim().slice(0, 140) : fallback.greeting;
-  return { moment: inputs.moment, day: inputs.day, builtAt: inputs.nowIso, greeting, cards };
+  const message = typeof ai.message === 'string' ? ai.message.trim().slice(0, 300) : '';
+  return { moment: inputs.moment, day: inputs.day, builtAt: inputs.nowIso, greeting, cards, ...(message ? { message } : {}) };
 }
 
 export function shouldRebuild(board, { now, schedule = DEFAULT_SCHEDULE, lastEventAt = null }) {

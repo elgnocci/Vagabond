@@ -19,8 +19,16 @@ export function demoData(now) {
     it({ title: 'Comprar tierra para el huerto', project: 'Huerto' }),
     it({ title: 'Algo sobre el cumpleaños de la Cata', status: 'revisar', type: 'nota' }),
     it({ title: 'Sacar a pasear a Andy', doneAt: new Date(now.getTime() - 3600000).toISOString() }),
-    it({ title: 'Regalo de la Cata: un libro de cocina', type: 'nota', summary: 'Antes del 20 de diciembre' }),
+    it({ title: 'Regalo de la Cata: un libro de cocina', type: 'nota', summary: 'Antes del 20 de diciembre', starred: true }),
+    it({ title: 'Idea: un rincón de lectura en el living', type: 'idea', area: 'Casa' }),
   ];
   const containers = [{ id: 'demo-p1', kind: 'proyecto', name: 'Huerto', nextStep: 'Comprar tierra para el huerto', archivedAt: null }];
-  return { items, containers };
+  const dayList = {
+    day: t,
+    entries: [{ id: 'demo-1', carried: false }, { id: 'demo-2', carried: true }, { id: 'demo-9', carried: false }, { id: 'demo-4', carried: false }],
+    doneIds: [],
+    history: { [addDays(t, -1)]: { done: 3, size: 4 }, [addDays(t, -2)]: { done: 4, size: 5 } },
+    remindedDay: null,
+  };
+  return { items, containers, dayList };
 }

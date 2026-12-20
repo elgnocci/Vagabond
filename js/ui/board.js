@@ -1,6 +1,5 @@
 // Pinta el tablero. No decide nada: solo muestra y avisa a los handlers.
 import { h } from './dom.js';
-import { openSheet } from './sheet.js';
 import { todayLocal, daysBetween, parseLocalDate } from '../core/time.js';
 import { isActive, effectiveDue } from '../core/items.js';
 import { snoozedAway } from '../core/board.js';
@@ -39,7 +38,7 @@ function itemRow(item, { card, index, now, handlers, pinnedIds, nightOverdue }) 
     handlers.done(item.id);
   } }, ICON_CHECK());
 
-  const more = () => itemMenu(item, handlers, { swap: card.kind === 'principal', pinned });
+  const more = () => handlers.open(item.id, { swap: card.kind === 'principal' });
 
   const text = h('button', { class: 'row-main', type: 'button', onclick: more, 'aria-label': `${item.title}. Más opciones` },
     h('span', { class: 'row-title', text: item.title }),
@@ -65,19 +64,6 @@ function itemRow(item, { card, index, now, handlers, pinnedIds, nightOverdue }) 
   return row;
 }
 
-// Menú de un ítem (tablero y agenda).
-export async function itemMenu(item, handlers, { swap = false, pinned = false } = {}) {
-  const options = [
-    { label: 'Posponer…', value: 'snooze', primary: true },
-    swap && { label: 'Cambiar por otra', value: 'swap' },
-    { label: pinned ? 'Soltar' : 'Fijar en el tablero', value: 'pin' },
-    item.dueSource === 'auto' && { label: 'Quitar fecha', value: 'clearDate' },
-    { label: 'No me importa', value: 'dismiss' },
-  ].filter(Boolean);
-  const choice = await openSheet({ title: item.title, message: item.summary ?? null, options });
-  if (choice) handlers[choice](item.id);
-}
-
 const MONTH_FMT = new Intl.DateTimeFormat('es-CL', { month: 'long' });
 const WEEKDAY_FMT = new Intl.DateTimeFormat('es-CL', { weekday: 'long' });
 const MOMENT_LABEL = { manana: 'mañana', tarde: 'tarde', noche: 'noche' };
@@ -99,9 +85,10 @@ const tile = (cls, label, ...children) => h('section', { class: `tile ${cls}`, '
 
 // Tablero bento: Andy alto, fecha, próximo, lo principal, contadores y el resto como mosaicos anchos.
 // ctx: {now, pinnedIds, moment, greeting, mood, renderAndyInto, counts:{overdue,revisar,done}, next:{time,title}|null,
-//       notes:[texto], onSettings, onCounter(kind), onNext}
+//       notes:[texto], onSettings, onCounter(kind), onNext, dayTile: Node, dayHasItems, resurge: item|null, hidden:[clave]}
 export function renderBoard(el, board, itemsById, handlers, ctx) {
   const { now = new Date(), pinnedIds = [] } = ctx;
+  const hidden = new Set(ctx.hidden ?? []);
   const today = todayLocal(now);
   const live = (card) => card.itemIds.map((id) => itemsById.get(id)).filter((i) => i && isActive(i) && !snoozedAway(i, today));
   const cards = board?.cards ?? [];
@@ -122,15 +109,22 @@ export function renderBoard(el, board, itemsById, handlers, ctx) {
     h('p', { class: 'sub', text: `${MONTH_FMT.format(now)} · ${MOMENT_LABEL[ctx.moment] ?? ''}` })));
 
   // Próximo
-  out.push(h('button', { class: 'tile t-next', type: 'button', onclick: ctx.onNext, 'aria-label': 'Ver agenda' },
+  if (!hidden.has('proximo')) out.push(h('button', { class: 'tile t-next', type: 'button', onclick: ctx.onNext, 'aria-label': 'Ver agenda' },
     h('p', { class: 'k', text: 'Próximo' }),
     h('p', { class: 'mid', text: ctx.next?.time ?? '—' }),
     h('p', { class: 'sub', text: ctx.next?.title ?? 'Sin más citas hoy' })));
 
+  if (hidden.has('proximo')) out.at(-1).classList.add('span2'); // la fecha ocupa la fila si no hay «Próximo»
+
+  // Mi lista de hoy: si tiene cosas, reemplaza a «Lo principal».
+  if (ctx.dayTile) out.push(ctx.dayTile);
+
   // Lo principal (o día tranquilo)
   const principal = cards.find((c) => c.kind === 'principal');
-  const pItems = principal ? live(principal) : [];
-  if (pItems.length) {
+  const pItems = principal && !ctx.dayHasItems ? live(principal) : [];
+  if (ctx.dayHasItems) {
+    // nada: la lista del día manda
+  } else if (pItems.length) {
     out.push(tile('t-main wide', 'Lo principal hoy',
       h('p', { class: 'k', text: 'Lo principal hoy' }),
       principal.why && h('p', { class: 'why', text: principal.why }),
@@ -145,13 +139,25 @@ export function renderBoard(el, board, itemsById, handlers, ctx) {
   // Contadores
   const counter = (kind, label, n) => h('button', { class: `tile t-count c-${kind}`, type: 'button', onclick: () => ctx.onCounter(kind), 'aria-label': `${label}: ${n}` },
     h('p', { class: 'k', text: label }), h('p', { class: 'count-n', text: String(n) }));
-  out.push(h('div', { class: 'counts wide' },
-    counter('vencidos', 'Vencido', ctx.counts.overdue),
-    counter('revisar', 'Revisar', ctx.counts.revisar),
-    counter('hechas', 'Hechas', ctx.counts.done)));
+  if (!hidden.has('contadores')) {
+    out.push(h('div', { class: 'counts wide' },
+      counter('vencidos', 'Vencido', ctx.counts.overdue),
+      counter('revisar', 'Revisar', ctx.counts.revisar),
+      counter('hechas', 'Hechas', ctx.counts.done)));
+  }
+
+  // Resurge: una destacada del pasado, una por día.
+  if (ctx.resurge && !hidden.has('resurge')) {
+    const r = ctx.resurge;
+    out.push(h('button', { type: 'button', class: 'tile t-resurge wide', onclick: () => handlers.open(r.id, {}), 'aria-label': `Resurge: ${r.title}. Ver ficha` },
+      h('p', { class: 'k', text: '⭐ Resurge' }),
+      h('p', { class: 'r-title', text: r.title }),
+      r.summary ? h('p', { class: 'why', text: r.summary }) : null));
+  }
 
   // Resto: recordatorios, agenda (si hay más de una cita), proyectos
   for (const card of cards) {
+    if (hidden.has(card.kind)) continue;
     if (card.kind === 'recordatorios') {
       const items = live(card);
       if (!items.length) continue;
